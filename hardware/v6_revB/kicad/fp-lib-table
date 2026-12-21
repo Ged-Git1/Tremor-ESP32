@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "V5_Tremor")(type "KiCad")(uri "${KIPRJMOD}/V5_Tremor.pretty")(options "")(descr "Local V5/V6 Tremor project footprints"))
+)

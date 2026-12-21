@@ -1,0 +1,139 @@
+(footprint "SW_Slide_SPDT_P2.54"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 5.2 0 90)
+		(layer "F.SilkS")
+		(uuid "1fd3c5ac-b011-4273-a341-56278a97e56f")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "SW_Slide_SPDT_P2.54"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "053b03e8-fe6b-4608-a638-f1673c3f1082")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "6f55f348-00ee-48db-b0a8-16b2b0c04d0a")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -4.3 -1.8)
+		(end 4.3 -1.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "529ba321-faf5-46fc-a04a-696fa2a60f1b")
+	)
+	(fp_line
+		(start -4.3 1.8)
+		(end -4.3 -1.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "6b47c9ae-37b0-416a-b94c-f18945a4e89f")
+	)
+	(fp_line
+		(start 4.3 -1.8)
+		(end 4.3 1.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a519a38f-b6d0-4244-ae03-bc9a2afd1e35")
+	)
+	(fp_line
+		(start 4.3 1.8)
+		(end -4.3 1.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4fd6142b-1bd7-49f8-8683-9e3082b8f146")
+	)
+	(fp_rect
+		(start -4.55 -2.05)
+		(end 4.55 2.05)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "d5f393e5-07da-47db-958b-9c4915ceef7c")
+	)
+	(fp_rect
+		(start -4.3 -1.8)
+		(end 4.3 1.8)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "b7b518ff-b8ca-403e-b934-bf67014d791e")
+	)
+	(pad "1" thru_hole rect
+		(at -2.54 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "74dfe8a1-128d-48e2-8039-183a4630fa7d")
+	)
+	(pad "2" thru_hole circle
+		(at 0 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "fb6107e4-16c2-4424-bbb2-8a8013e477f3")
+	)
+	(pad "3" thru_hole circle
+		(at 2.54 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "be7b9edd-0f53-466f-93ab-db754a2313dd")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Button_Switch_THT.3dshapes/SW_Slide_SPDT_Straight_CK_OS102011MS2Q.step"
+		(offset
+			(xyz -2 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

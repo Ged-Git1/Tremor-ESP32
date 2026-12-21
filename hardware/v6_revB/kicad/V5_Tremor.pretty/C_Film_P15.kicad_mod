@@ -1,0 +1,131 @@
+(footprint "C_Film_P15"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0.5 -4.9 0)
+		(layer "F.SilkS")
+		(uuid "5fd1ee50-521a-48c5-94d3-130408e052b9")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "C_Film_P15"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "5c402cdf-e2f2-463a-bbc0-8b1bb9cd0239")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e6c93592-e783-44e9-93dd-7af77e2757bf")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -9 -4)
+		(end 9 -4)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "2285cd9b-ee4b-4779-bc9d-41802b2a1aa6")
+	)
+	(fp_line
+		(start -9 4)
+		(end -9 -4)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "97065ce2-9834-42a5-ace3-e276dbcb0593")
+	)
+	(fp_line
+		(start 9 -4)
+		(end 9 4)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "94c93094-7cd4-45fb-99f3-a34671591787")
+	)
+	(fp_line
+		(start 9 4)
+		(end -9 4)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "e4a3b8ed-c49a-4042-bf98-fb512357c810")
+	)
+	(fp_rect
+		(start -9.25 -4.25)
+		(end 9.25 4.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "c2a3489a-0572-48c5-a543-6c5a87484746")
+	)
+	(fp_rect
+		(start -9 -4)
+		(end 9 4)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "59a8a07e-aea4-444e-b328-c963db911f40")
+	)
+	(pad "1" thru_hole rect
+		(at 7.5 0)
+		(size 2 2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "6a439b08-3a2c-454a-8a80-6de4f3803901")
+	)
+	(pad "2" thru_hole circle
+		(at -7.5 0)
+		(size 2 2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "557c4478-aefa-4b1e-8cf3-03b9fe99e129")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Capacitor_THT.3dshapes/C_Rect_L18.0mm_W8.0mm_P15.00mm_FKS3_FKP3.step"
+		(offset
+			(xyz -7.5 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

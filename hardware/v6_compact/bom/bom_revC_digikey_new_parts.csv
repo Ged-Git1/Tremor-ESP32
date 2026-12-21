@@ -1,0 +1,29 @@
+Category,Designator(s),Qty (1 Board),Part / Value,Rev C Package,MPN,DigiKey Part Number (Cut Tape),Notes
+Active & Connectors,J1,1,JST-PH 2-pin SMD RA header,JST S2B-PH-SM4-TB,S2B-PH-SM4-TB(LF)(SN),455-1749-1-ND,2.0 mm pitch 1S LiPo header
+Active & Connectors,J2,1,2.5 mm right-angle SMD TENS jack,SMD 11.5x5.0x3.8 mm,SJ1-2513-SMT-TR,CP1-2513SJCT-ND,Same Sky (CUI) 2.5 mm electrode jack
+Active & Connectors,SW_PWR,1,Micro SMD tactile switch (160 gf),PTS810 (4.2x3.2 mm),PTS810SJM250SMTR LFS,CKN10502CT-ND,Replaces SW1 + SW2-SW5
+Active & Connectors,"Q_PWR, Q_CHG",2,-30V -4A P-FET (soft-power / USB bridge),SOT-23,AO3401A,785-1001-1-ND,Alpha & Omega AO3401A
+Active & Connectors,"Q_HOLD, Q_USB",2,60V 300mA N-FET (latch + USB gate),SOT-23,2N7002K,2N7002KCT-ND,onsemi 2N7002K
+Active & Connectors,D_SW,1,Dual common-cathode Schottky 30V,SOT-23,"BAT54C,215",1727-2902-1-ND,Nexperia BAT54C
+Active & Connectors,U6,1,Bosch BMI270 6-axis IMU (bare IC),LGA-14 (3.0x2.5 mm),BMI270,828-1091-1-ND,0.5 mm pitch LGA-14 (needs hot-air/reflow paste)
+Active & Connectors,Q1,1,200V N-FET HV boost switch,TDSON-8 (5x6 mm),BSC320N20NS3GATMA1,BSC320N20NS3GATMA1CT-ND,Infineon 32 mOhm 200V boost FET
+Active & Connectors,Q2,1,-250V P-FET current limiter pass FET,SOT-223,BSP92PH6327XTSA1,BSP92PH6327XTSA1CT-ND,Infineon 24 mA linear current limiter
+Active & Connectors,"Q4, Q5, Q6, Q7",4,240V N-FET H-bridge switches,SOT-23,DMN24H11DS-7,31-DMN24H11DS-7CT-ND,Diodes Inc 240V 250mA H-bridge
+Active & Connectors,D2,1,600V 1A ultrafast boost rectifier,SOD-123FL,ES1JFL,ES1JFLCT-ND,onsemi ultrafast catch diode
+Active & Connectors,"D5, D6",2,250V 250mA fast bootstrap diodes,SOD-123,BAV21W-7-F,BAV21W-FDICT-ND,Diodes Inc bootstrap diodes
+Active & Connectors,L1,1,10uH 1A shielded power inductor,3x3 mm SMD,SRN3015-100M,SRN3015-100MCT-ND,Bourns +12V aux boost inductor
+HV Capacitors,"C5A, C5B, C5C",3,2.2uF 100V X7R 10% HV bulk MLCC,1210,GRM32ER72A225KA35L,490-3385-1-ND,Murata 3x 1210 HV output caps
+HV Capacitors,C12,1,1.0uF 450V X7T 10% DC-block MLCC,2220,C5750X7T2W105K250KA,445-7777-1-ND,TDK 450V 2220 (alt KEMET 250V flex-term: C2220X105KARACTU)
+Shrunk Capacitors,"C13, C14",2,10uF 10V X5R 10%,0603,CL10A106KP8NNNC,1276-1192-1-ND,Samsung MCU decoupling
+Shrunk Capacitors,"C8, C9, C10, C11",4,1.0uF 50V X5R 10%,0603,CL10A105KB8NNNC,1276-1860-1-ND,Samsung IRS2004 bootstrap & +12V bypass
+Shrunk Capacitors,"C4, C7, C15, C16, C17",5,100nF 50V X7R 10%,0402,GRM155R71H104KE14D,490-10700-1-ND,Murata 50V X7R decoupling (order spares!)
+Shrunk Resistors,"R10, R14",2,100kOhm 1% 200V,1206,RC1206FR-07100KL,311-100KFRCT-ND,Yageo 1206 HV resistors
+Shrunk Resistors,R9,1,27Ohm 1% current-limit sense,0805,RC0805FR-0727RL,311-27.0CRCT-ND,Yageo ~24 mA current sense
+Shrunk Resistors,"R11-R13, R20-R25, R32, R_HPD, R_PU, R_UPD, R_USB_PD",14,100kOhm 1%,0402,RC0402FR-07100KL,311-100KLRCT-ND,Yageo 0402 (order 25+ spares)
+Shrunk Resistors,"R3, R15, R16, R17, R18",5,10Ohm 1% gate resistors,0402,RC0402FR-0710RL,311-10.0LRCT-ND,Yageo 0402 gate resistors
+Shrunk Resistors,"R6, R_USB_G",2,10.0kOhm 1%,0402,RC0402FR-0710KL,311-10.0KLRCT-ND,Yageo 0402 HV FB lower + Q_USB gate
+Shrunk Resistors,"R26, R27",2,4.7kOhm 1% I2C pull-ups,0402,RC0402FR-074K7L,311-4.7KLRCT-ND,Yageo 0402 I2C pull-ups
+Shrunk Resistors,R8,1,33kOhm 1% HV_SENSE lower,0402,RC0402FR-0733KL,311-33.0KLRCT-ND,Yageo 0402 ADC divider lower
+Shrunk Resistors,R33,1,150kOhm 1% USB_DET lower,0402,RC0402FR-07150KL,311-150KLRCT-ND,Yageo 0402 USB_DET divider lower
+Shrunk Resistors,R1,1,1.0MOhm 1% +12V feedback upper,0402,RC0402FR-071ML,311-1.00MLRCT-ND,Yageo 0402 TPS61040 upper FB
+Shrunk Resistors,R2,1,115kOhm 1% +12V feedback lower,0402,RC0402FR-07115KL,RC0402FR-07115KL,Yageo 0402 TPS61040 lower FB (search MPN -> pick Cut Tape)

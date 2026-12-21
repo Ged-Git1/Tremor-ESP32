@@ -1,0 +1,9 @@
+Designator,Qty,Value / Function,Package,MPN,CPC Order Code,Farnell UK Order Code,UK Fallback / Notes
+R4,1,0.2R 1% current sense shunt,1206 SMD,Bourns CRL1206-FW-R200ELF / Vishay WSL1206R2000FEA,RE08233,1107361,CPC RE08233 (Bourns 0.25W thick-film) or Farnell 1107361 (Vishay WSL1206 metal-strip)
+D3,1,SMBJ100A 100V TVS crowbar,SMB (DO-214AA),Littelfuse SMBJ100A,Not on CPC,2679615,Farnell UK 2679615 (alt Diodes Inc SMBJ100A-13-F: Farnell 3945867); cathode bar to HV_80V
+C12,1,1.0uF 250V X7R Flex-Term DC-block,2220 SMD,KEMET C2220X105KARACTU (FT-CAP),Not on CPC,2820836,Farnell UK 2820836 (FT-CAP flex-term X7R 10% — alt TDK C5750X7R2E105K230KE: Farnell 4172074)
+U2,1,MAX1771CSA+ 80V boost controller,SOIC-8 (Bottom),Analog Devices MAX1771CSA+T,Not on CPC,2514155,Farnell UK 2514155 (Cut Tape); Pin 1 toward silkscreen dot
+U3; U4,2,IRS2004SPBF 200V half-bridge driver,SOIC-8 (Bottom),Infineon IRS2004SPBF,Not on CPC,1556860,Farnell UK 1556860; Pin 1 toward silkscreen dot
+J1,1,JST-PH 2-pin 1S LiPo SMD header,JST S2B-PH-SM4-TB,JST S2B-PH-SM4-TB(LF)(SN),Not on CPC,9492615,Farnell UK 9492615 (2.0 mm pitch right-angle SMD)
+J2,1,2.5 mm right-angle SMD TENS jack,SMD 11.5x5.0x3.8 mm,Same Sky (CUI) SJ1-2513-SMT-TR,Not on CPC,Not on Farnell UK,DigiKey UK CP1-2513SJCT-ND or Mouser UK 490-SJ1-2513-SMT-TR (verify pad fit before soldering)
+U5,1,Seeed Studio XIAO ESP32S3 Plus,Castellated SMD,Seeed Studio 102010633 / 113991107,Not on CPC*,Not on Farnell UK,"In stock UK at The Pi Hut (~£7.30) or DigiKey UK. *Do NOT use CPC 4200195 (standard XIAO lacks edge half-holes D13/D16!)"

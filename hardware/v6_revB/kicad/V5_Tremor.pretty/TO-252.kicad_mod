@@ -1,0 +1,123 @@
+(footprint "TO-252"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 4.2 0)
+		(layer "F.SilkS")
+		(uuid "2897747a-bfeb-4856-8e0a-567eb295c816")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "TO-252"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "8cb64ea7-e23d-4437-ba6d-42d43437a278")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "55807568-11e1-4016-82d9-be46ad46e793")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -3.22 -4.6)
+		(end -3.22 3.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "29c62eef-7a0c-4dd7-8d43-ef2e22598fdb")
+	)
+	(fp_line
+		(start -1.35 3.2)
+		(end 1.35 3.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "14d23252-bdd3-4145-a27d-9d5663b2358f")
+	)
+	(fp_line
+		(start 3.22 -4.6)
+		(end 3.22 3.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "db440d34-7d85-4191-885c-063f334cb535")
+	)
+	(fp_rect
+		(start -3.55 -3.35)
+		(end 3.55 3.35)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "dc000016-29c7-49bc-a90e-98bdeb374449")
+	)
+	(fp_rect
+		(start -3.3 -3.1)
+		(end 3.3 3.1)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "846abb88-2aad-4188-88da-41a0794ad860")
+	)
+	(pad "1" smd rect
+		(at -2.28 4.6)
+		(size 1.2 2.2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "a9c84e0b-0946-46fc-b974-4d3b20391094")
+	)
+	(pad "2" smd rect
+		(at 0 -1.6)
+		(size 5.8 6.2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "84cf3de2-4156-4f23-91db-c89d0ad9e956")
+	)
+	(pad "3" smd rect
+		(at 2.28 4.6)
+		(size 1.2 2.2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "a8c08a05-b98f-42b0-a9dc-d1e516244650")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/TO-252-2.step"
+		(offset
+			(xyz 0 0.39 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 -90)
+		)
+	)
+)

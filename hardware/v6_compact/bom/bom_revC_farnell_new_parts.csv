@@ -1,0 +1,29 @@
+Category,Designator(s),Qty (1 Board),Part / Value,Rev C Package,Why New vs. Rev B,MPN,Farnell UK Order Code (Cut Tape),Notes / Fallback
+Active & Connectors,J1,1,JST-PH 2-pin SMD RA header,JST S2B-PH-SM4-TB,THT vertical -> SMD right-angle,JST S2B-PH-SM4-TB(LF)(SN),9492615,2.0 mm pitch 1S LiPo header
+Active & Connectors,SW_PWR,1,Micro SMD tactile switch (160 gf),PTS810 (4.2x3.2 mm),Replaces SW1 slide + SW2-SW5 THT,C&K PTS810SJM250SMTR LFS,3023216,Alt 260 gf: 3023215
+Active & Connectors,"Q_PWR, Q_CHG",2,-20V -3.1A P-FET (soft-power / USB bridge),SOT-23,New soft-power P-FET circuit,Vishay SI2301CDS-T1-GE3,1779260,Drop-in SOT-23 P-FET for AO3401A on <=5V rail
+Active & Connectors,"Q_HOLD, Q_USB",2,60V N-FET (latch + USB gate),SOT-23,New soft-power latch & 5V charge enable,onsemi 2N7002K,2453382,Alt Vishay 2N7002K-T1-GE3: 1858936
+Active & Connectors,D_SW,1,Dual common-cathode Schottky 30V,SOT-23,New SW_PWR wake / sense isolator,"Nexperia BAT54C,215",1081192,Alt Vishay BAT54C-E3-08: 2689979
+Active & Connectors,Q1,1,200V N-FET HV boost switch,TDSON-8 (5x6 mm),Shrunk from DPAK FQD12N20,Infineon BSC320N20NS3GATMA1,2432712,32 mOhm 200V boost MOSFET
+Active & Connectors,Q2,1,-250V P-FET current limiter pass FET,SOT-223,Shrunk from DPAK FQD12P20,Infineon BSP92PH6327XTSA1,2617433,24 mA linear current limiter
+Active & Connectors,"Q4, Q5, Q6, Q7",4,240V N-FET H-bridge switches,SOT-23,Shrunk from 4x DPAK FQD12N20,Diodes Inc DMN24H11DS-7,3943563,All-N H-bridge switches (240V 250mA)
+Active & Connectors,D2,1,600V 1A ultrafast boost rectifier,SOD-123FL,Shrunk from SMA ES1J,onsemi ES1JFL,2822530,HV boost catch diode
+Active & Connectors,"D5, D6",2,250V 250mA fast bootstrap diodes,SOD-123,Shrunk from SMA US1D,Diodes Inc BAV21W-7-F,1858652,Alt Vishay BAV21W-E3-08: 2889134
+Active & Connectors,L1,1,10uH 1A shielded power inductor,3x3 mm SMD,Shrunk from 4x4 mm SRN4018-100M,Bourns SRN3015-100M,2061634,+12V aux boost inductor
+HV Capacitors,"C5A, C5B, C5C",3,2.2uF 100V X7R 10% HV bulk MLCC,1210,Replaces THT radial 10uF 160V C5,TDK C3225X7R2A225K230AM,2526292,Alt Taiyo Yuden flex-term: 4630459
+HV Capacitors,C12,1,1.0uF 250V X7R 10% Flex-Term DC-block,2220,Replaces THT WIMA 18x8x15 mm film,KEMET C2220X105KARACTU,2820836,FT-CAP flex-term (alt TDK: 4172074)
+Shrunk Capacitors,"C13, C14",2,10uF 10V X5R 10%,0603,Shrunk from 0805,Multicomp Pro 0603X106K100CT,3764144,MCU decoupling (alt 20%: 3764146)
+Shrunk Capacitors,"C8, C9, C10, C11",4,1uF 50V X5R 10%,0603,Shrunk from 0805,Multicomp Pro 0603X105K500CT,3764143,IRS2004 bootstrap & +12V bypass
+Shrunk Capacitors,"C4, C7, C15, C16, C17",5,100nF 50V X7R 10%,0402,Shrunk from 0603 + 2 new for BMI270,Kyocera AVX KAM05FR71H104KH,4758890,50V X7R decoupling (order spares!)
+Shrunk Resistors,"R10, R14",2,100kOhm 1% 200V,1206,Changed from 0805 (R10) & 2512 (R14),Yageo RC1206FR-07100KL,9241060,200V working voltage HV resistors
+Shrunk Resistors,R9,1,27Ohm 1% current-limit sense,0805,Shrunk from 1206,Yageo RC0805FR-0727RL,9237291,~24 mA current limit sense
+Shrunk Resistors,"R11-R13, R20-R25, R32, R_HPD, R_PU, R_UPD, R_USB_PD",14,100kOhm 1%,0402,Shrunk from 0603 + 4 new soft-power,Yageo RC0402FR-07100KL,9239472,Order 25+ spares (tiny 0402)
+Shrunk Resistors,"R3, R15, R16, R17, R18",5,10Ohm 1% gate resistors,0402,Shrunk from 0603,Yageo RC0402FR-0710RL,9238999,Order 10+ spares
+Shrunk Resistors,"R6, R_USB_G",2,10.0kOhm 1%,0402,Shrunk from 0603 + new Q_USB gate,Yageo RC0402FR-0710KL,9239359,HV feedback lower + Q_USB 5V gate
+Shrunk Resistors,"R26, R27",2,4.7kOhm 1% I2C pull-ups,0402,Shrunk from 0603,Yageo RC0402FR-074K7L,9239316,BMI270 I2C bus pull-ups
+Shrunk Resistors,R8,1,33kOhm 1% HV_SENSE lower,0402,Shrunk from 0603,Yageo RC0402FR-0733KL,9239413,ADC voltage divider lower leg
+Shrunk Resistors,R33,1,150kOhm 1% USB_DET lower,0402,Shrunk from 0603,Yageo RC0402FR-07150KL,9239499,USB_DET 5V->3.0V divider
+Shrunk Resistors,R1,1,1.0MOhm 1% +12V feedback upper,0402,Shrunk from 0603,Yageo RC0402FR-071ML,9239588,TPS61040 upper feedback
+Shrunk Resistors,R2,1,115kOhm 1% +12V feedback lower,0402,Shrunk from 0603,Yageo AC0402FR-07115KL,4559970,TPS61040 lower feedback (11.95V)
+Non-Farnell (DigiKey/Mouser),U6,1,Bosch BMI270 6-axis IMU (bare IC),LGA-14 (3.0x2.5 mm),Replaces external breakout + header,Bosch Sensortec BMI270,Not on Farnell UK,DigiKey UK 828-BMI270CT-ND (or let JLCPCB SMT solder!)
+Non-Farnell (DigiKey/Mouser),J2,1,2.5 mm right-angle SMD TENS jack,SMD 11.5x5.0x3.8 mm,Replaces 5.0 mm THT screw terminal,Same Sky SJ1-2513-SMT-TR,Not on Farnell UK,DigiKey UK CP1-2513SJCT-ND or Mouser UK 490-SJ1-2513-SMT-TR

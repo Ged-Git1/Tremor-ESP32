@@ -1,0 +1,131 @@
+(footprint "CP_Radial_D8_P3.5"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 5.6 0 0)
+		(layer "F.SilkS")
+		(uuid "db2762c1-bd16-4a4a-b765-bcf0166a3d13")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "CP_Radial_D8_P3.5"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "08e31b15-7a7e-48e3-b89b-af771bfbe067")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e33d229e-5885-4d77-a84b-88fcb51985a2")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -4.2 -4.2)
+		(end 4.2 -4.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "c645794f-6d86-4971-9eec-ceb6fe0e8c7b")
+	)
+	(fp_line
+		(start -4.2 4.2)
+		(end -4.2 -4.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "dbbabe96-9ccf-4ea5-adcd-9f0126d47377")
+	)
+	(fp_line
+		(start 4.2 -4.2)
+		(end 4.2 4.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "b61526e1-066c-4250-8a91-6ddcfa9c1786")
+	)
+	(fp_line
+		(start 4.2 4.2)
+		(end -4.2 4.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "1c27e673-8e8d-46af-8923-b77a07d9acad")
+	)
+	(fp_rect
+		(start -4.45 -4.45)
+		(end 4.45 4.45)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "adc2497d-96f8-4a50-9a9e-457267ca37b5")
+	)
+	(fp_rect
+		(start -4.2 -4.2)
+		(end 4.2 4.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "6c197fa4-09f9-400c-a292-24d1f27527ce")
+	)
+	(pad "1" thru_hole rect
+		(at -1.75 0)
+		(size 1.6 1.6)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "f69354ea-8835-4e22-9955-306c36ccb51d")
+	)
+	(pad "2" thru_hole circle
+		(at 1.75 0)
+		(size 1.6 1.6)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "8c118304-5e26-4d6b-a5c8-1d6755a73bd6")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Capacitor_THT.3dshapes/CP_Radial_D8.0mm_P3.50mm.step"
+		(offset
+			(xyz -1.75 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

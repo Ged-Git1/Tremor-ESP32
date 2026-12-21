@@ -1,0 +1,5 @@
+(version 1)
+# 0.6 mm isolation between each high-voltage net group and all other nets (IPC-2221B, up to 100 V)
+(rule "HV_group_isolation"
+  (constraint clearance (min 0.6mm))
+  (condition "A.NetClass != B.NetClass && (A.NetClass == 'HV_BUS' || A.NetClass == 'HV_LEG_A' || A.NetClass == 'HV_LEG_B' || A.NetClass == 'HV_SW' || A.NetClass == 'HV_ELEC')"))

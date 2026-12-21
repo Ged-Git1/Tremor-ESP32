@@ -1,0 +1,135 @@
+(footprint "SOT-23"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 1.5 2.4 0)
+		(layer "F.SilkS")
+		(uuid "0f2447d7-88bb-4413-bc7e-e0ce9c05d2c2")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Value" "SOT-23"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "82259238-c5f1-44af-b912-58764b13e184")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1f6be8fc-5c81-48b3-9986-4f0fcd9eefa8")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -1.45 -0.95)
+		(end -0.6 -0.95)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "ab9b2229-e1dd-431f-9fe8-06b18fd99278")
+	)
+	(fp_line
+		(start -1.45 -0.25)
+		(end -1.45 0.25)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "790bcee5-fe42-45f5-adf6-42d7cdfcf545")
+	)
+	(fp_line
+		(start 0.6 -0.95)
+		(end 1.45 -0.95)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3bc56c2e-4c6a-4974-ba1b-cc6af1fc3ecb")
+	)
+	(fp_line
+		(start 1.45 -0.25)
+		(end 1.45 0.25)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "6874ebd5-80b1-4455-bfa1-99aca6cafd43")
+	)
+	(fp_rect
+		(start -0.95 -1.75)
+		(end 0.95 1.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "3389bb74-980c-4e52-9501-41b1cafb56b5")
+	)
+	(fp_rect
+		(start -0.7 -1.5)
+		(end 0.7 1.5)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "1dfe6b7a-643f-405f-8732-84eb4b6bb2aa")
+	)
+	(pad "1" smd rect
+		(at 0.95 1)
+		(size 0.6 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "535a83d0-0e05-46b4-805b-76a7312b5fdf")
+	)
+	(pad "2" smd rect
+		(at -0.95 1)
+		(size 0.6 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "14ff71f0-5fd3-4784-9b48-1ee7c59a9be1")
+	)
+	(pad "3" smd rect
+		(at 0 -1)
+		(size 0.6 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "1b678d20-3c64-4ad8-91ba-d61a88467547")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 90)
+		)
+	)
+)

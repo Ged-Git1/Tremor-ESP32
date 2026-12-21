@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "RevC_Tremor")(type "KiCad")(uri "${KIPRJMOD}/RevC_Tremor.pretty")(options "")(descr "Rev C Compact Footprints"))
+)
