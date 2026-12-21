@@ -48,7 +48,6 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 | [`hardware/tpns_mux_addon/`](hardware/tpns_mux_addon/) | **TPNS 3-Ch PhotoMOS Mux Add-On** (`30 × 25 mm`, 2-layer / stripboard) | Plugs onto **V6 Rev B** with zero PCB modifications (`J2` HV + `D6`, `D7`, `D14`, `GND`). Uses `2× AQW214 / TLP222G-2` dual `400 V` bidirectional PhotoMOS relays for alternating `MED`, `RAD`, `ULN` stimulation. |
 | [`hardware/charging_circuit_option/`](hardware/charging_circuit_option/) | **External TP4056 + MAX17048 Charging Option** | Optional wiring guide to charge via an external reduced-current TP4056 module while preserving 5 ms `PIN_USB_DET` HV lockout via a 2-diode OR-gate and live fuel-gauge telemetry via `MAX17048`. |
 
-> **Important Note on `C16` (Rev B) / `C18` (Rev C):** Bench bring-up showed that `MAX1771`'s fast PFM comparator can false-trigger on switching noise along the `FBHV`/`HV_FB` trace, causing startup overshoot past `95 V`. Adding a **`1 nF` `50 V` C0G/X7R capacitor** directly across **`R6` (`10 kΩ`)** locks the rail cleanly at **`79.2 V`**. Re-export Gerbers/BOM/CPL after refilling zones in KiCad (`B`) before ordering new boards.
 
 ---
 
