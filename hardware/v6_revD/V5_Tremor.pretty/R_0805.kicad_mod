@@ -1,0 +1,109 @@
+(footprint "R_0805"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at -1.725 0 90)
+		(layer "F.SilkS")
+		(uuid "d9f78172-4f25-4e16-9e55-9c8b8301648b")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Value" "R_0805"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "6f2adcca-ea26-40f0-9dc0-ab0ba12dba0d")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1118d690-2b1a-4150-b5b7-35d3642d8413")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.78 -0.1625)
+		(end -0.78 0.1625)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "5cf35dd3-c9e0-412a-acf6-cc7228ddb143")
+	)
+	(fp_line
+		(start 0.78 -0.1625)
+		(end 0.78 0.1625)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4dc1834d-64bc-4249-8052-77605acf18d3")
+	)
+	(fp_rect
+		(start -0.875 -1.25)
+		(end 0.875 1.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "699d6a38-8e3c-498f-8ffa-0286c9bc1567")
+	)
+	(fp_rect
+		(start -0.625 -1)
+		(end 0.625 1)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "7f7a8beb-7c39-4e75-bdcd-0d8541e06122")
+	)
+	(pad "1" smd rect
+		(at 0 -0.9125)
+		(size 1.4 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "281f0049-ac54-4027-b222-eb3be1d758e5")
+	)
+	(pad "2" smd rect
+		(at 0 0.9125)
+		(size 1.4 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "7174758a-7b0d-4386-b715-a51b27391ae5")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0805_2012Metric.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 90)
+		)
+	)
+)

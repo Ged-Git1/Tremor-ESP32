@@ -1,0 +1,108 @@
+# Tremor ESP32 — Proposed Developments & Roadmap
+
+> **Source Basis:** Derived from [ET_PNS_Research_Report.md](file:///D:/AI/ET_PNS_Research_Report.md) (2026-12-24), covering FDA 510(k) summaries (`K250096`, `K222237`, `K203288`, `K261026`), published patents (`US20250195877A1`, `US12629522B1`, `US20230277841A1`, `US20250281735A1`, `US9452287B2`), companion-app analysis, and peer-reviewed clinical studies (`PMC12687095`, `PMC13637423`, `PMC11927668`, `PMID 30701655`, `PMID 32864188`, `PMID 42875648`).
+>
+> **Scope:** Actionable improvements mapped onto the existing Tremor ESP32 hardware (`V6 Rev B`, `V6 Compact`, `tpns_mux_addon`), firmware (`V8.2.8` / `V8.3.0-TPNS`), and Android / Wear OS companion apps, while preserving all safety invariants in `GEMINI.md`.
+
+---
+
+## Tier 1 — High-Impact Firmware & App Improvements (Zero Hardware Changes)
+
+### 1. Randomized Pulse-to-Pulse Interval (Anti-Habituation) — ✅ Implemented (`V8.4.0-TPNS`)
+- **Status:** Added `JITTER` toggle in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino), Android Phone **TPNS & Adaptive Controls** card, and Wear OS **Jitter** chip; persisted in NVS and logged via CSV field `jitterOn`.
+- **Suggestion:** Add an optional **jittered pulse-interval mode** in `V8.2.8` and `V8.3.0-TPNS` (e.g., randomizing intervals within `50–150 ms` around `10 Hz` inside the current safe `≥ 25 ms` refractory floor, or offering a dedicated low-current experimental sensory burst mode after swapping `R9` to `68 Ω`).
+- **Reasoning:** Fixed-frequency stimulation can lose effectiveness over time through neural habituation/adaptation. Randomizing the inter-pulse interval spreads stimulation energy across frequencies rather than locking to a single steady tone.
+- **Reference:** *ET_PNS_Research_Report.md* §3.1b, §3.6, §3.7 — **Felix NeuroAI (`FDA K250096` Table 8.2 & IFU v1.2)** uses uniformly randomized `2–18 ms` intervals (`56–500 Hz`, mean `10 ms` / `100 Hz`) specifically for anti-habituation; **Cala (`US20250195877A1`, `US9452287B2`)** also introduces temporal/parameter variability for the same reason.
+
+### 2. On-Device Postural-Hold Calibration (`10–30 s` FFT) — ✅ Implemented (`V8.4.0-TPNS`)
+- **Status:** Implemented `10 s` Goertzel spectral calibration (`CAL` BLE command) in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino), returning `CAL_DONE` JSON with dominant peak frequency and tremor band power. Exposed in Android Phone app and Wear OS (**Calibrate 10s** chip).
+- **Suggestion:** Add a **`CAL` BLE command** and one-tap app button that records `10 s` of 3-axis BMI270 data during a postural hold, computes a per-axis FFT, sums `TFD = Σ{|F(x)|, |F(y)|, |F(z)|}`, and returns the dominant peak frequency (`4–12 Hz`) plus tremor power. Use that peak to seed both the **FES SPLL initial frequency** and the **TPNS alternation rate**.
+- **Reasoning:** Currently, FES acquires frequency blindly at runtime and TPNS uses a manually set `neuroFreqHz`. A quick `10 s` FFT postural calibration gives an accurate, repeatable, patient-specific starting frequency in seconds.
+- **Reference:** *ET_PNS_Research_Report.md* §2.3 — **Cala kIQ / kIQ Plus (`FDA K222237`, `US20250195877A1`)** uses a `10–30 s` postural hold (`x/y/z` axes, `TFD = Σ{f(x), f(y), f(z)}`, peak in `4–12 Hz` band).
+
+### 3. Per-Nerve Comfort Ceiling Calibration (`CalibrationBound`) — ✅ Implemented (`V8.4.0-TPNS`)
+- **Status:** Added per-channel `INT_CH` (`MED`/`RAD`/`ULN`) bounds persisted in NVS in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino), with independent sliders in the Android Phone **TPNS & Adaptive Controls** card.
+- **Suggestion:** Upgrade `V8.3.0-TPNS` to store independent **`max_pulse_us[3]`** (`MED`, `RAD`, `ULN`) in NVS (instead of one shared `max_pulse_us`) and expose separate ramp/slider bounds per nerve in the Android/Wear OS apps.
+- **Reasoning:** The median, radial, and ulnar nerves sit at different depths and have noticeably different sensory/motor thresholds (ulnar is often much more sensitive). A single global ceiling either under-drives less sensitive nerves or over-stimulates sensitive ones.
+- **Reference:** *ET_PNS_Research_Report.md* §3.6, §3.7 — **Felix NeuroAI (`IFU v1.2`, app disassembly, `US20250281735A1`)** enforces per-nerve `CalibrationBound {lower, upper}` for `{radial, median, ulnar}` and clamps all controller outputs strictly below those preset ceilings.
+
+### 4. Closed-Loop Tremor-Gated Intensity + "No Stimulation" Legal Action — ✅ Implemented (`V8.4.0-TPNS`)
+- **Status:** Added local closed-loop `ADAPT` mode (`0%` = legal off) in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino), controlled from the Android Phone app and logged via CSV field `adaptOn`.
+- **Suggestion:** Add a **local `ADAPT` / `AUTO` mode** on the ESP32-S3 (no cloud required) that evaluates rolling `4–12 Hz` tremor power every **`1–10 min` with hysteresis** — stepping pulse width down (or turning output **OFF**) when tremor subsides, and stepping back up only within the user's hard per-nerve comfort ceiling.
+- **Reasoning:** Continuous fixed stimulation wastes battery and increases skin exposure during quiet periods. Keeping adaptation local avoids cloud dependency and latency while capturing the core closed-loop benefit described in the FDA summary.
+- **Reference:** *ET_PNS_Research_Report.md* §3.1a, §3.6, §3.7 — **Felix NeuroAI (`FDA K250096` §6.6, `IFU v1.2`, `US20250281735A1`)** describes the controller as an accelerometer-driven on/off + intensity controller with hysteresis (`1 s–10 min` update cadence) where *"the optimal parameter may actually be no stimulation."*
+
+### 5. Richer CSV Logging & On-Device Feature Metrics — ✅ Implemented (`V8.4.0–V8.6.0-TPNS`)
+- **Status:** Extended BLE CSV telemetry to 28 fields (backwards-compatible) adding `gyroMag`, `bandPwr`, `domAxis`, `muxCh`, `jitterOn`, `adaptOn`, `dacPresent`, `adcPresent`, `senseTapMv`, `contactOk`, and updated the Android Phone app to export **30-column CSV logs** (including unique eFuse MAC `deviceId` and `tremor_<deviceId>_<timestamp>.csv` filenames) plus a **`1–5` post-session comfort rating dialog** triggered on session timeout or recording stop.
+- **Suggestion:** Extend the Android app's local CSV export and ESP32 telemetry to record **gyroscope axes (`gyroX/Y/Z`)**, **`4–12 Hz` tremor-band PSD power**, **dominant axis**, **active mux channel**, and a **1–5 post-session comfort/tremor rating prompt** in the phone app.
+- **Reasoning:** Richer, labeled session data lets you objectively compare **FES vs NEURO vs TPNS2 vs TPNS3** over time and provides the exact feature set required if you later experiment with contextual bandit or SARSA reinforcement learning.
+- **Reference:** *ET_PNS_Research_Report.md* §2.5, §3.6, §3.7 — **Cala (`US20250195877A1`)** extracts peak frequency, PSD integral, Q-factor, spectral/approximate entropy, cycle amplitude/duration stats, and time-of-day features; **Felix** logs `accel + gyro` continuously alongside periodic comfort/satisfaction surveys.
+
+### 6. Hold-Last-Parameters Fallback & Daily Trend Summary — ✅ Implemented (`V8.4.0–V8.6.0-TPNS`)
+- **Status:** Added `GET_SUM` JSON session summary command in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino), local JSON persistence in [SessionHistoryStore.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremoresp32/phone/data/SessionHistoryStore.kt) (up to 90 sessions), and a **Daily Trends (`0–4` Tremor Scale + `1–5` Comfort)** Compose chart & recent-session log in [TremorPhoneApp.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremoresp32/phone/ui/TremorPhoneApp.kt).
+- **Suggestion:** Formalize explicit link-loss behavior (hold last safe parameters on BLE disconnect; auto-pause on device error with manual resume) and add a **daily session summary / `0–4` tremor-level trend view** in the Android app (active minutes, avg/peak tremor power, pause count).
+- **Reasoning:** Prevents abrupt stimulation jumps during transient BLE dropouts and makes multi-week effectiveness tracking intuitive at a glance.
+- **Reference:** *ET_PNS_Research_Report.md* §3.6, §4 — **Felix `IFU v1.2`** specifies hold-last-parameters on BLE/internet loss and pause-on-error; **SMETSP (`FDA K261026`, 2026)** quantifies home tremor trends on a simple `0–4` scale.
+
+---
+
+## Tier 2 — Lower-Power, More Comfortable Output Tuning (Minimal Parts Swap)
+
+### 7. Lower Hardware Peak Current (`R9`: `27 Ω → 68 Ω` or `56 Ω`) — ✅ Implemented (`Rev D`, `Rev D Compact`, `Rev E Stacked`)
+- **Status:** `R9 = 68 Ω` (`~9.5 mA` hardware ceiling) is incorporated into [hardware/kicad/revD/](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/hardware/kicad/revD/), [hardware/revD_compact/](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/hardware/revD_compact/), and [hardware/revE_stacked/](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/hardware/revE_stacked/) *(optional physical `0603` resistor swap on existing Rev B builds)*.
+- **Suggestion:** Swap the single `0603` current-limit resistor **`R9`** from `27 Ω` (`~24 mA`) to **`68 Ω` (`~9.5 mA`)** or **`56 Ω` (`~11.6 mA`)** (with `100 Ω` = `~6.5 mA` as an ultra-gentle sensory option).
+- **Reasoning:** At `24 mA`, your current hardware delivers **2.4×–3×** the peak current of both FDA-cleared wrist devices — which is why pulses felt too strong even at short widths. Dropping to `~9.5–11.6 mA` unlocks smoother `200–300 µs` pulse widths with much gentler sensory recruitment and less risk of unwanted muscle cramping.
+- **Reference:** *ET_PNS_Research_Report.md* §3.1b — **FDA `K250096` Table 8.2:** **Felix NeuroAI** = **`10 mA`** max (`3.0 µC` @ `300 µs`); **Cala Trio** = **`8 mA`** max (`2.4 µC` @ `300 µs`).
+
+### 8. Current-Density Optimization on Wrist Electrodes
+- **Suggestion:** Use a **larger return pad** on `COM_RET` (e.g., `25 × 38 mm` / `≥ 900 mm²`) paired with smaller active nerve pads (`~20 × 20 mm` / `~400 mm²`) for TPNS experiments, keeping RMS current density well below `0.6 mA/cm²`.
+- **Reasoning:** Concentrating current through a small return pad raises local skin irritation and stinging. An oversized common return keeps discomfort low and protects skin during longer sessions.
+- **Reference:** *ET_PNS_Research_Report.md* §3.1b, §3.4, §3.6 — **Felix `IFU v1.2`** specifies **`≤ 0.61 mA/cm²` RMS** (`397 mm²` stimulating, `948 mm²` return); **Cala Trio** specifies **`0.5 mA/cm²` RMS**. Even with professional bands, skin irritation occurred in `33.7%` of TRANQUIL active-arm users (`PMC12687095`).
+
+---
+
+## Tier 3 — Future Hardware Revision Ideas (Rev D / Next PCB)
+
+### 9. Programmable Constant-Current Source & Dynamic HV Rail — ✅ Implemented (`Rev D Compact` / `Rev E Stacked` + `V8.6.0-TPNS`)
+- **Status:**
+  - **Hardware:** `MCP4728` quad 12-bit I2C DAC (`U9`, `0x60`) + `TLV2372` (`U10`) + `R34` (`150 kΩ` 200 V) integrated on [RevD_Compact](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/hardware/revD_compact/) (`54 × 43 mm` 4L) and [RevE_HV_Bottom](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/hardware/revE_stacked/RevE_HV_Bottom/) (`46 × 38 mm` 4L).
+  - **Firmware & App (`V8.6.0-TPNS`):** Zero-library single-owner `Wire` auto-detection at boot (backwards-compatible when absent), BLE commands `CURR,<0.5-10.0>` (DAC A) & `HV,<74-80>` (DAC B, exact KCL `V_HV = 85.02 - 3.48 * V_DAC_B`), NVS persistence, and auto-shown `RevEHardwareCard` sliders in [TremorPhoneApp.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremoresp32/phone/ui/TremorPhoneApp.kt).
+- **Suggestion:** Replace the fixed `R9` resistor with a **DAC + op-amp constant-current sink** (`I = V_DAC / R_sense`) and add a **MCU-trimmed feedback path** to lower the `40–80 V` boost rail dynamically when high voltage isn't required.
+- **Reasoning:** Allows software-selectable peak current (`0.5–15 mA`) without hardware rework, enables arbitrary pulse envelopes, and cuts boost-converter power draw dramatically for all-day battery life.
+- **Reference:** *ET_PNS_Research_Report.md* §3.2 — **Fasikl `US20230277841A1`** uses a `TPS61390RGT` boost + 3-diode multiplier trimmed `40–80 V` via MCU DAC, paired with an op-amp constant-current stage driven by `MCU_DAC_OUT2`.
+
+### 10. Electrode Impedance / Open-Lead Contact Detection — ✅ Implemented (`Rev D Compact` / `Rev E Stacked` + `V8.6.0-TPNS`)
+- **Status:**
+  - **Hardware:** `ADS1015` 12-bit I2C ADC (`U11`, `0x48`, `AIN0 = SENSE_TAP`) + `R35` (`10 kΩ`) + `D7` (`BAT54S` clamp) + `C21` (`1 nF`) integrated on `RevD_Compact` and `RevE_HV_Bottom`.
+  - **Firmware & App (`V8.6.0-TPNS`):** Auto-detected at boot (`3300 SPS` continuous `±4.096 V`), monitors active pulse delta across `R9`, auto-pauses with `{"event":"OPEN_LEAD"}` when an open lead persists (`OPENLEAD,0|1|TOGGLE` guard), and displays live Contact OK / OPEN LEAD status & mV in the Android app + 30-column CSV.
+- **Suggestion:** Add a **low-voltage current-sense feedback tap** (amplified sense across `R9` or an isolated divider) so the ESP32 can verify real current flowed during each test/therapy pulse and detect a **peeling pad, dry gel, or open lead**.
+- **Reasoning:** Auto-pausing on high impedance prevents delivering a sudden jolt when a loose electrode is pressed back onto the skin and logs contact quality across sessions.
+- **Reference:** *ET_PNS_Research_Report.md* §2.5, §3.6 — **Cala (`US20250195877A1`)** tracks AC/BC skin impedance as a therapy feature; **Felix `IFU v1.2`** surfaces red-LED electrode-fitting misalignment errors.
+
+### 11. Dry / Magnetic Multi-Electrode Wristband & All-Day Battery
+- **Suggestion:** For a wearable enclosure revision, explore **reusable dry conductive silicone/rubber electrodes** or a **magnetic snap-in replaceable band** paired with a **`~500 mAh` LiPo** for all-day waking wear, plus a brief **wrist-photo placement check** workflow in the app.
+- **Reasoning:** Hydrogel pads dry out and irritate skin during repeated daily use; consistent pad alignment over the median/radial/ulnar nerves strongly affects repeatability.
+- **Reference:** *ET_PNS_Research_Report.md* §2.2, §3.4, §3.6 — **Cala kIQ Plus (`K222237`)** moved from hydrogel to **dry electrodes**; **Felix** uses a magnetic wristband with a `3.7 V 500 mAh` cell and app-prompted placement photos.
+
+### 12. Signed / SHA-256 Verified BLE OTA Firmware Updates — ✅ Implemented (`V8.5.0-TPNS`)
+- **Status:** Implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) (`default_8MB.csv` dual-OTA partition table in [platformio.ini](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/platformio.ini), `OTA_DATA` UUID `6E400005-B5A3-F393-E0A9-E50E24DCCA9E`, `OTA_BEGIN`/`OTA_END`/`OTA_ABORT`, `<Update.h>` + `<SHA2Builder.h>`, `enterHvSuspend()` safety lockout during flashing) and the Android Phone app ([TremorBleService.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremor/esp32/TremorBleService.kt), [TremorRepository.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremor/esp32/TremorRepository.kt), [TremorPhoneApp.kt](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/apps/android_tremor/app/src/main/java/com/tremor/esp32/TremorPhoneApp.kt)). Compiled cleanly (`RAM 10.2%`, `Flash 22.5%`); Android `assembleDebug testDebugUnitTest` passed (`BUILD SUCCESSFUL`). *Requires one initial USB-C flash of `V8.5.0-TPNS` to enable future wireless OTA updates.*
+- **Suggestion:** Add **BLE DFU / OTA firmware updates** to the Android companion app with **`SHA-256` checksum verification** (and dual-partition rollback on ESP32-S3).
+- **Reasoning:** Removes the need to open the enclosure or plug in USB-C every time firmware is tuned, while preventing bricked or corrupted flashes during wireless updates.
+- **Reference:** *ET_PNS_Research_Report.md* §3.6 — **Felix companion app v1.1.0.35** performs BLE DFU using versioned firmware images verified with **`sha256` checksums**.
+
+---
+
+## Implementation Status Summary (as of 2026-12-27)
+- **Phase 1 (`V8.4.0-TPNS` — Software Features #1–#6):** Complete & built cleanly (`firmware/esp32s3_xiao_tremor_v8_4_tpns/`, Android Phone & Wear OS apps). Production `V8.2.8` and `V8.3.0-TPNS` remain untouched.
+- **Phase 2 (`V8.5.0-TPNS` — Feature #12 SHA-256 BLE OTA + Unique `deviceId`):** Complete & built cleanly (`default_8MB.csv`, `OTA_DATA` UUID, HV suspend lockout, eFuse MAC 4-hex-char suffix).
+- **Phase Offsets & Tremor-Phase-Gated TPNS (`V8.5.1-TPNS`):** Added explicit `PHASE,<0-359>` angle control and `MODE,TPNS_PHASE` (alternating `MED` @ phase / `RAD` @ phase + 180°, gated ≤ 8 Hz) in firmware and Android Phone app.
+- **Hardware Revisions (`Rev D`, `Rev D Compact`, `Rev E Stacked`):**
+  - `Rev D` (`hardware/kicad/revD/`): `R9 = 68 Ω` + `C16 = 1 nF` HV_FB filter (`0` DRC errors).
+  - `Rev D Compact` (`hardware/revD_compact/`, `54 × 43 mm` 4L): Full TPNS 3-ch PhotoMOS mux + `3× 2.5 mm` jacks + `MCP4728`/`TLV2372` + `ADS1015`/`BAT54S` (`0` DRC errors).
+  - `Rev E Stacked` (`hardware/revE_stacked/`, `46 × 38 mm` 2-board stack): `RevE_LV_Top` (2L) + `RevE_HV_Bottom` (4L) with `2× 1×10` `2.54 mm` headers and zero `80 V` crossing the stack.
+- **Rev D/E Drivers + Trends & Comfort Rating (`V8.6.0-TPNS`):**
+  - Firmware auto-detects `MCP4728` (`0x60`) & `ADS1015` (`0x48`) on single-owner `Wire`, adding `CURR`, `HV`, `OPENLEAD`, open-lead auto-pause, and 28-field BLE telemetry (backwards-compatible with Rev B/D).
+  - Android Phone app adds auto-shown `RevEHardwareCard`, 30-column CSV export, persistent `SessionHistoryStore`, `0–4` Daily Trends chart, and `1–5` post-session comfort rating dialog.
+- **Remaining Physical / Mechanical Items:**
+  - **#8:** Larger `COM_RET` wrist return pad (`≥ 900 mm²`) paired with `~400 mm²` active nerve pads for lower RMS current density.
+  - **#11:** Wearable enclosure / dry conductive silicone or magnetic snap-in multi-electrode wristband + `~500 mAh` LiPo + optional wrist-photo placement check.

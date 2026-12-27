@@ -86,4 +86,20 @@ class TremorTelemetryParserTest {
         assertEquals(125, sample.sessionRemSec)
         assertEquals("02:05", sample.sessionRemainingFormatted)
     }
+
+    @Test
+    fun parseV840TwentyFourFieldCsvWithTpnsFeatures() {
+        val sample = TremorTelemetryParser.parseCsv(
+            "0.55,6.00,1,45,250,1,180,79.4,1,0,1,0,0,0,4010,88,0,640,42.3,1.35,1,3,1,1\n"
+        )
+        assertNotNull(sample)
+        sample!!
+        assertEquals(42.3f, sample.gyroMag, 0.01f)
+        assertEquals(1.35f, sample.bandPwr, 0.01f)
+        assertEquals(1, sample.domAxis)
+        assertEquals(3, sample.muxCh)
+        assertEquals("ULN", sample.muxChannelName)
+        assertTrue(sample.jitterOn)
+        assertTrue(sample.adaptOn)
+    }
 }

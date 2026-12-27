@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "RevE_Stacked")(type "KiCad")(uri "${KIPRJMOD}/../libs/RevE_Stacked.pretty")(options "")(descr "Shared Rev E Stacked footprints"))
+)

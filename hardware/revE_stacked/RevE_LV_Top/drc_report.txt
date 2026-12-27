@@ -1,0 +1,82 @@
+** Drc report for RevE_LV_Top.kicad_pcb **
+** Created on 2026-12-27T20:53:18 **
+** Report includes: Errors, Warnings, Exclusions **
+
+** Found 16 DRC violations **
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1783 mm)
+    Rule: netclass 'Power'; error
+    @(113.5000 mm, 115.8780 mm): Track [3V3] on B.Cu, length 0.1040 mm
+    @(113.8500 mm, 116.4880 mm): Via [GND] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1709 mm)
+    Rule: netclass 'Power'; error
+    @(129.4900 mm, 113.0000 mm): Pad 1 [PWR_HOLD] of R_HPD on B.Cu
+    @(129.7600 mm, 113.7500 mm): Via [GND] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1483 mm)
+    Rule: netclass 'Default'; error
+    @(112.8070 mm, 126.1320 mm): Via [MUX_RAD] on F.Cu - B.Cu
+    @(110.8920 mm, 124.9570 mm): Track [IN_B] on B.Cu, length 11.7351 mm
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1313 mm)
+    Rule: netclass 'Default'; error
+    @(132.7270 mm, 120.1940 mm): Track [CHG_G] on B.Cu, length 4.5778 mm
+    @(132.5750 mm, 119.3260 mm): Via [BAT_RAW] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1318 mm)
+    Rule: netclass 'Default'; error
+    @(132.7270 mm, 120.1940 mm): Via [CHG_G] on F.Cu - B.Cu
+    @(132.5750 mm, 119.3260 mm): Track [BAT_RAW] on F.Cu, length 0.9539 mm
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1270 mm)
+    Rule: netclass 'Default'; error
+    @(131.0540 mm, 122.0000 mm): Track [CHG_G] on F.Cu, length 2.3660 mm
+    @(131.8450 mm, 120.4990 mm): Via [USB_G] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1270 mm)
+    Rule: netclass 'Default'; error
+    @(113.1200 mm, 108.1030 mm): Via [MUX_ULN] on F.Cu - B.Cu
+    @(121.7000 mm, 107.6010 mm): Track [I2C_SCL] on B.Cu, length 8.8620 mm
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1372 mm)
+    Rule: netclass 'Default'; error
+    @(110.8420 mm, 115.4190 mm): Via [MUX_MED] on F.Cu - B.Cu
+    @(113.2360 mm, 112.3000 mm): Track [IN_A] on B.Cu, length 5.6660 mm
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1260 mm)
+    Rule: netclass 'Default'; error
+    @(110.4440 mm, 112.6330 mm): Track [BOOST12_EN] on B.Cu, length 3.1570 mm
+    @(109.9430 mm, 111.4370 mm): Via [I2C_SDA] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1430 mm)
+    Rule: netclass 'Default'; error
+    @(113.6290 mm, 121.7320 mm): Track [I2C_SCL] on F.Cu, length 4.4470 mm
+    @(114.1470 mm, 119.0010 mm): Via [I2C_SDA] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1435 mm)
+    Rule: netclass 'Default'; error
+    @(115.4360 mm, 111.9480 mm): Track [I2C_SDA] on B.Cu, length 1.1618 mm
+    @(115.7050 mm, 112.9510 mm): Via [IN_A] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Default' clearance 0.1500 mm; actual 0.1459 mm)
+    Rule: netclass 'Default'; error
+    @(109.9430 mm, 112.8680 mm): Track [I2C_SDA] on B.Cu, length 1.0232 mm
+    @(110.8420 mm, 113.0310 mm): Via [BOOST12_EN] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1783 mm)
+    Rule: netclass 'Power'; error
+    @(113.3960 mm, 117.0980 mm): Track [3V3] on B.Cu, length 0.1040 mm
+    @(113.8500 mm, 116.4880 mm): Via [GND] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1940 mm)
+    Rule: netclass 'Power'; error
+    @(132.7270 mm, 113.0310 mm): Track [VBAT_SW] on F.Cu, length 3.7430 mm
+    @(129.7600 mm, 113.7500 mm): Via [GND] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1790 mm)
+    Rule: netclass 'Power'; error
+    @(127.8400 mm, 111.8870 mm): Track [VBAT_SW] on F.Cu, length 0.8170 mm
+    @(127.1360 mm, 111.1340 mm): Via [PWR_G] on F.Cu - B.Cu
+[clearance]: Clearance violation (netclass 'Power' clearance 0.2000 mm; actual 0.1819 mm)
+    Rule: netclass 'Power'; error
+    @(127.1360 mm, 111.1340 mm): Via [PWR_G] on F.Cu - B.Cu
+    @(127.8400 mm, 111.0700 mm): Track [VBAT_SW] on F.Cu, length 0.8061 mm
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

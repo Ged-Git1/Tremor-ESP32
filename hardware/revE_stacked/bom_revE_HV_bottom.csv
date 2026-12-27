@@ -1,0 +1,45 @@
+Ref,Qty,Value,Part / MPN,Package,Function / Notes
+C1,1,22uF 25V X5R,Samsung CL21A226MAQNNNE,0805,Input bulk cap directly beside L2 (prevents droop)
+U1,1,TPS61040,TI TPS61040DBVR,SOT-23-5,+12V auxiliary boost converter
+L1,1,10uH 0.5A,Bourns SRN3015-100M,3x3mm SMD,+12V boost inductor
+D1,1,B5819W,Changjiang B5819W SL,SOD-123,40V 1A Schottky (+12V)
+C2,1,4.7uF 25V,Samsung CL21A475KAQNNNE,0805,+12V output cap
+"R1, R2",2,1.0M / 115k 1%,Panasonic ERJ-2RKF series,0402,+12V feedback divider (11.95V)
+R20,1,100k 1%,UNI-ROYAL 0402WGF1003TCE,0402,Fail-safe BOOST12_EN pull-down (on Board B)
+U2,1,MAX1771,Analog Devices MAX1771CSA+,SOIC-8,80V boost controller
+L2,1,33uH 1A,Coilcraft MSS6132-333ML,6x6mm SMD,80V boost inductor
+Q1,1,BSC320N20NS3,Infineon BSC320N20NS3 G,TDSON-8 5x6mm,200V N-FET boost switch
+D2,1,ES1JFL,Vishay ES1JFL-M3/H,SOD-123FL,600V 1A ultrafast rectifier
+D3,1,SMBJ100A,Bourns SMBJ100A,SMB,100V TVS crowbar
+"C5A, C5B, C5C",3,2.2uF 100V X7R,Murata GRM32ER72A225KA35L,1210,80V bulk output caps (6.6uF total)
+C6,1,100nF 250V X7R,Murata GRM31CR72E104KW03L,1206,HV bypass capacitor
+C3,1,10uF 25V,Samsung CL21A106KAYNNNE,0805,MAX1771 +12V bypass
+"C4, C7, C15, C19, C20",5,100nF 50V X7R,Samsung CL05B104KB54PNC,0402,REF/sense/+12V/DAC/ADC decoupling
+"C18, C21",2,1nF 50V X7R/C0G,Samsung CL05B102KB5NNNC,0402,HV_FB noise filter (C18) & SENSE_TAP RC (C21)
+R4,1,0.2R 0.5W 1%,Vishay WSL1206R2000FEA,1206,MAX1771 current sense
+"R5A, R5B",2,261k 1% 200V,Panasonic ERJ-8ENF2613V,1206,HV feedback upper string (522k total)
+R7,1,1.0M 1% 200V,Panasonic ERJ-8ENF1004V,1206,HV_SENSE upper divider
+R10,1,100k 1% 200V,UNI-ROYAL 1206W4F1003T5E,1206,LIM_G pull-down
+R14,1,100k 1% 200V,UNI-ROYAL 1206W4F1003T5E,1206,Output bleed resistor
+R34,1,150k 1% 200V,Vishay CRCW1206150KFKEA,1206,DAC_B -> HV_FB dynamic rail trim (40-80V)
+R9,1,68R 1%,UNI-ROYAL 0805W8F680JT5E,0805,~9.5 mA FDA-range current limit ceiling
+Q2,1,BSP92P,Infineon BSP92P,SOT-223,-240V P-FET current limiter pass FET
+Q3,1,MMBTA92,Diodes Inc MMBTA92-7-F,SOT-23,300V PNP current sense
+D4,1,BZT52C12,Nexperia BZT52-C12,SOD-123,12V Zener Vgs clamp
+"U3, U4",2,IRS2004,Infineon IRS2004SPBF,SOIC-8,200V half-bridge gate drivers
+"R11, R12, R13, R21",4,100k 1%,UNI-ROYAL 0402WGF1003TCE,0402,Fail-safe pull-downs/pull-up (on Board B)
+"D5, D6",2,BAV21W,Diodes Inc BAV21W-7-F,SOD-123,250V bootstrap diodes
+"C8, C9, C10, C11",4,1uF 50V X7R,Samsung CL10A105KB8NNNC,0603,Bootstrap & driver bypass caps
+"Q4, Q5, Q6, Q7",4,DMN24H11DS,Diodes Inc DMN24H11DS-7,SOT-23,240V N-FET H-bridge switches
+"R3, R15, R16, R17, R18",5,10R 1%,UNI-ROYAL 0402WGF100JTCE,0402,Gate drive resistors
+"R6, R31, R35",3,10k 1%,UNI-ROYAL 0402WGF1002TCE,0402,HV_FB lower / I_LIM bias / SENSE_TAP
+R8,1,33k 1%,UNI-ROYAL 0402WGF3302TCE,0402,HV_SENSE lower divider
+C12,1,1.0uF 250V X7T,TDK C5750X7T2E105M250KA,2220 SMD,Patient DC-blocking cap (flex-term)
+U9,1,MCP4728,Microchip MCP4728-E/UN,TSSOP-10_3x3mm,Quad 12-bit I2C DAC (0x60)
+U10,1,TLV2372,TI TLV2372ID,SOIC-8,Rail-to-rail op-amp for programmable I_LIM
+U11,1,ADS1015,TI ADS1015IDGSR,TSSOP-10_3x3mm,12-bit I2C ADC (0x48) open-lead sense
+D7,1,BAT54S,Nexperia BAT54S,SOT-23,Dual Schottky clamp on SENSE_TAP
+"U7, U8",2,AQW214S,Panasonic AQW214SX,SOP-8_PhotoMOS_W9.4mm,Dual 400V PhotoMOS 3-ch electrode mux
+"R28, R29, R30",3,330R 1%,UNI-ROYAL 0402WGF3300TCE,0402,PhotoMOS LED drive from D6/D7/D14
+"J2, J3, J4",3,2.5mm TENS Jack,Same Sky SJ1-2513-SMT-TR,SMD 11.5x5.0mm,MED (J2) / RAD (J3) / ULN (J4) outputs
+"J_HDR_A, J_HDR_B",2,1x10 2.54mm Male Pin Header,2.54mm 10-pin header (straight),THT 1x10 P2.54mm,Mating stacking headers to Board A

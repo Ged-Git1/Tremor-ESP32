@@ -1,0 +1,16 @@
+Ref,Qty,Value,Part / MPN,Package,Function / Notes
+U5,1,XIAO_ESP32S3_Plus,Seeed Studio 113991107,XIAO-ESP32-S3-Plus-SMD,MCU (castellated SMD; USB-C left edge)
+U6,1,BMI270,Bosch BMI270,LGA-14_2.5x3.0mm_P0.5mm,6-axis IMU (I2C D4/D5)
+J1,1,JST-PH 2-pin,JST S2B-PH-SM4-TB(LF)(SN),JST-PH SMD 2.0mm,1S LiPo battery input (500 mAh opt.)
+SW_PWR,1,Micro Tact,C&K PTS810 / TS-1088,SMD 3x4mm,Soft-power wake / E-stop button
+"Q_PWR, Q_CHG",2,AO3401A,Alpha & Omega AO3401A,SOT-23,-30V P-FET soft-power & USB charge bridge
+"Q_HOLD, Q_USB",2,2N7002K,Onsemi 2N7002K,SOT-23,60V N-FET latch & USB charge enable
+D_SW,1,BAT54C,Nexperia BAT54C,SOT-23,Common-cathode dual Schottky wake/sense
+"C13, C14",2,10uF 10V X5R,Samsung CL10A106KP8NNNC,0603,3V3 / VBAT_SW decoupling near U5
+"C16, C17",2,100nF 50V X7R,Samsung CL05B104KB54PNC,0402,BMI270 VDD / VDDIO decoupling
+"R26, R27",2,4.7k 1%,UNI-ROYAL 0402WGF4701TCE,0402,I2C pull-ups (SDA/SCL)
+"R_PU, R_HPD, R_UPD, R_USB_PD, R32",5,100k 1%,UNI-ROYAL 0402WGF1003TCE,0402,Soft-power bias & USB_DET upper
+R_USB_G,1,10k 1%,UNI-ROYAL 0402WGF1002TCE,0402,Q_USB gate resistor
+R33,1,150k 1%,UNI-ROYAL 0402WGF1503TCE,0402,USB_DET lower divider
+"J_HDR_A, J_HDR_B",2,1x10 2.54mm Female Header,2.54mm 10-pin socket (straight),THT 1x10 P2.54mm,Mating stacking sockets to Board B
+H1-H4,4,M2 Standoff + Screw,M2 x 8-10mm hex nylon/brass,2.2mm NPTH,Mechanical retention for stacked boards

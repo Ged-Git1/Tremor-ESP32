@@ -1,0 +1,131 @@
+(footprint "TerminalBlock_2P_P5.0"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 -4.7 0)
+		(layer "F.SilkS")
+		(uuid "f2c3c041-36d5-44b4-8e9a-ab3536795584")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "TerminalBlock_2P_P5.0"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "5efa3e81-73e6-40ae-b2cc-2e2cc679e8ba")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "6af0eb7b-78a2-42f9-b7bd-206187264554")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -5 -3.8)
+		(end 5 -3.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9dbf4523-03ac-457e-98e4-6f94f2330456")
+	)
+	(fp_line
+		(start -5 3.8)
+		(end -5 -3.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "be7f7d5a-5fd7-4757-be4a-bb7d8613f49c")
+	)
+	(fp_line
+		(start 5 -3.8)
+		(end 5 3.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "04ec8b70-c9ad-4974-b64a-99a6851629ad")
+	)
+	(fp_line
+		(start 5 3.8)
+		(end -5 3.8)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "df942443-e191-4f4e-844d-ea6906477624")
+	)
+	(fp_rect
+		(start -5.25 -4.05)
+		(end 5.25 4.05)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "aa752b1c-edf9-4b37-9148-547257193d98")
+	)
+	(fp_rect
+		(start -5 -3.8)
+		(end 5 3.8)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "64098858-adef-42f4-aafe-7061786019c5")
+	)
+	(pad "1" thru_hole rect
+		(at -2.5 0)
+		(size 2.4 2.4)
+		(drill 1.2)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "6fd052f8-e1be-4f99-82b0-796ec9230a6e")
+	)
+	(pad "2" thru_hole circle
+		(at 2.5 0)
+		(size 2.4 2.4)
+		(drill 1.2)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "c600bdd0-5732-4255-b8cb-7ef199733b60")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal.step"
+		(offset
+			(xyz -2.5 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

@@ -710,6 +710,38 @@ private fun TuningScreen(state: TremorUiState) {
                 }
             }
 
+            // TPNS / Adaptive quick actions (V8.4+ / TPNS firmware)
+            if (state.firmwareVersion.contains("TPNS", ignoreCase = true) ||
+                state.firmwareVersion.startsWith("V8.4", ignoreCase = true) ||
+                latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
+            ) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { TremorRepository.sendCommand("CAL") },
+                        enabled = connected,
+                        colors = ChipDefaults.secondaryChipColors(
+                            backgroundColor = ColorCardBg,
+                            contentColor = Color.White
+                        ),
+                        label = { Text("Calibrate 10s", maxLines = 1) },
+                        secondaryLabel = { Text("Ch ${latest.muxChannelName} • Pwr ${"%.2f".format(latest.bandPwr)}", fontSize = 10.sp) }
+                    )
+                }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
+                        enabled = connected,
+                        colors = ChipDefaults.secondaryChipColors(
+                            backgroundColor = if (latest.jitterOn) Color(0xFF0D9488) else ColorCardBg,
+                            contentColor = Color.White
+                        ),
+                        label = { Text(if (latest.jitterOn) "Jitter: ON" else "Jitter: OFF", maxLines = 1) }
+                    )
+                }
+            }
+
             // Refresh JSON snapshot & show firmware version
             item {
                 Chip(

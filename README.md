@@ -18,18 +18,23 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 .
 ├── hardware/
 │   ├── v6_revB/                  # V6 Rev B PCB (54×40 mm 2-layer, verified on bench)
+│   ├── v6_revD/                  # V6 Rev D PCB (54×40 mm 2-layer, R9=68Ω + C16 1nF)
 │   ├── v6_compact/               # V6 Compact / Rev C PCB (39×33 mm 4-layer, soft-power)
+│   ├── revD_compact/             # Rev D Compact Expanded (54×43 mm 4-layer, TPNS + DAC/ADC)
+│   ├── revE_stacked/             # Rev E Stacked 2-PCB TPNS (46×38 mm 2L+4L + JLCPCB pack)
 │   ├── tpns_mux_addon/           # Plug-in 3-Ch PhotoMOS TPNS wrist array mux
 │   └── charging_circuit_option/  # External TP4056 + MAX17048 + USB_DET OR-gate option
 ├── firmware/
 │   ├── esp32s3_v8_production/    # V8.2.8 active firmware (FES + NEURO 5–20 Hz, 15m timer)
 │   ├── esp32s3_v8_tpns_mux/      # V8.3.0-TPNS firmware (PhotoMOS array multiplexing)
+│   ├── esp32s3_v8_6_tpns/        # V8.6.0-TPNS (Adaptive, Phase Alt, BLE OTA, MCP4728/ADS1015)
 │   └── esp32s3_v8_emulator/      # V8.2.0-EMU bench emulator (no HV hardware required)
 ├── apps/
 │   ├── android_phone/            # "Tremor Control" — Android phone app (Jetpack Compose)
 │   └── wearos_watch/             # "Tremor Watch" — Wear OS companion app
 └── docs/
     ├── images/                   # Illustrated FES & Neuromodulation electrode placement diagrams
+    ├── developments.md           # Research-derived roadmap & implementation status
     ├── v6_engineering_guide.md
     ├── v6_revB_build_guide.md
     ├── v6_revB_operating_manual.md
@@ -44,7 +49,10 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 | Folder | Description | Key Features |
 | :--- | :--- | :--- |
 | [`hardware/v6_revB/`](hardware/v6_revB/) | **V6 Rev B** (`54 × 40 mm`, 2-layer) | Hand-assembled & bench-verified design. Includes `SW1` slide switch, `SW2–SW5` tuning buttons, `MKDS 1.5/2` output terminal, and **`C16` (`1 nF 50 V`)** `FBHV` noise filter across `R6`. |
+| [`hardware/v6_revD/`](hardware/v6_revD/) | **V6 Rev D** (`54 × 40 mm`, 2-layer) | Updates Rev B with **`R9 = 68 Ω`** (`~9.5 mA` FDA-range peak current) and repositioned `C16` `1 nF` `FBHV` filter (`0` DRC errors). |
 | [`hardware/v6_compact/`](hardware/v6_compact/) | **V6 Compact / Rev C** (`39 × 33 mm`, 4-layer) | Ultra-slim 4-layer redesign (`In1.Cu` GND, `In2.Cu` VBAT_SW). Adds soft-power P-FET latch, `2.5 mm` TENS jack, MLCC HV bulk bank (`C5A–C5C`), removes tactile buttons (BLE-only control), and includes **`C18` (`1 nF 50 V`)** `HV_FB` filter across `R6`. |
+| [`hardware/revD_compact/`](hardware/revD_compact/) | **Rev D Compact Expanded** (`54 × 43 mm`, 4-layer) | Single-board all-in-one TPNS revision integrating `R9 = 68 Ω`, 3-ch `AQW214S` PhotoMOS mux + `3× 2.5 mm` jacks, `MCP4728` + `TLV2372` + `R34` programmable current/HV trim, and `ADS1015` + `BAT54S` open-lead sensing (`0` DRC errors). |
+| [`hardware/revE_stacked/`](hardware/revE_stacked/) | **Rev E Stacked Two-PCB TPNS** (`46 × 38 mm`, 2L + 4L) | Splits LV (`RevE_LV_Top`, 2L) and HV (`RevE_HV_Bottom`, 4L) onto two `46 × 38 mm` boards mated via `2× 1×10` `2.54 mm` headers with zero `80 V` crossing the stack, fail-safe pull-downs on Board B, and ready-to-upload [`jlcpcb/`](hardware/revE_stacked/jlcpcb/) Gerbers/BOM/CPLs. |
 | [`hardware/tpns_mux_addon/`](hardware/tpns_mux_addon/) | **TPNS 3-Ch PhotoMOS Mux Add-On** (`30 × 25 mm`, 2-layer / stripboard) | Plugs onto **V6 Rev B** with zero PCB modifications (`J2` HV + `D6`, `D7`, `D14`, `GND`). Uses `2× AQW214 / TLP222G-2` dual `400 V` bidirectional PhotoMOS relays for alternating `MED`, `RAD`, `ULN` stimulation. |
 | [`hardware/charging_circuit_option/`](hardware/charging_circuit_option/) | **External TP4056 + MAX17048 Charging Option** | Optional wiring guide to charge via an external reduced-current TP4056 module while preserving 5 ms `PIN_USB_DET` HV lockout via a 2-diode OR-gate and live fuel-gauge telemetry via `MAX17048`. |
 
@@ -59,6 +67,7 @@ Each firmware folder is self-contained with its own `platformio.ini` (and Arduin
 | :--- | :--- | :--- | :--- |
 | [`firmware/esp32s3_v8_production/`](firmware/esp32s3_v8_production/) | `V8.2.8` | V6 Rev B & V6 Compact | Production firmware. 3-axis gravity-removed FES SPLL (`3.5–12 Hz`), **NEURO mode (`5–20 Hz`, `1 Hz` steps)**, `20–500 µs` (`10 µs` steps) intensity, **non-resetting 15-minute session timer**, `MAX17048` auto-detect + `PIN_USB_DET` charge telemetry, always-on BLE boot-fault diagnostics, and `500 ms` HV boot settle. |
 | [`firmware/esp32s3_v8_tpns_mux/`](firmware/esp32s3_v8_tpns_mux/) | `V8.3.0-TPNS` | V6 Rev B + `tpns_mux_addon` | Extends `V8.2.8` with **break-before-make PhotoMOS mux switching** on `D6`/`D7`/`D14`. Adds `MODE,TPNS2` (`MED ↔ RAD`), `MODE,TPNS3` (`MED → RAD → ULN`), and `MUX,MED\|RAD\|ULN\|OFF\|AUTO` bench commands. |
+| [`firmware/esp32s3_v8_6_tpns/`](firmware/esp32s3_v8_6_tpns/) | `V8.6.0-TPNS` | Rev B / Rev D / Rev D Compact / Rev E | Full research & Rev D/E firmware: anti-habituation **`JITTER`**, `10 s` Goertzel FFT **`CAL`**, per-nerve **`INT_CH`** ceilings, closed-loop **`ADAPT`**, explicit **`PHASE,<0-359>`** & tremor-phase-gated **`MODE,TPNS_PHASE`**, **SHA-256 verified BLE OTA**, unique eFuse MAC **`deviceId`**, and backwards-compatible I2C auto-detect for **`MCP4728`** (`CURR`/`HV`) + **`ADS1015`** (`OPENLEAD` auto-pause). |
 | [`firmware/esp32s3_v8_emulator/`](firmware/esp32s3_v8_emulator/) | `V8.2.0-EMU` | Bare XIAO ESP32-S3 | Simulates tremor, SPLL lock, HV rail, and battery telemetry over BLE with **no HV board or IMU connected** — ideal for app development and testing. |
 
 ### Build & Flash (PlatformIO)
@@ -68,6 +77,9 @@ pio run -d firmware/esp32s3_v8_production -t upload
 
 # TPNS Mux V8.3.0-TPNS
 pio run -d firmware/esp32s3_v8_tpns_mux -t upload
+
+# Latest Adaptive + Rev D/E V8.6.0-TPNS
+pio run -d firmware/esp32s3_v8_6_tpns -t upload
 
 # Bare-board BLE Emulator
 pio run -d firmware/esp32s3_v8_emulator -t upload
@@ -81,8 +93,8 @@ Both apps share a custom slate-navy & teal **tremor-wave → biphasic-pulse** ad
 
 | Folder | App Name | Features |
 | :--- | :--- | :--- |
-| [`apps/android_phone/`](apps/android_phone/) | **Tremor Control** (Android Phone) | Live tremor & pulse graph, `32.sp` held **15-minute session countdown**, Pause / Suspend HV / Resume / Mode toggle, **`20–500 µs` (`10 µs` step)** intensity slider, **EMD slider in FES** / **`5–20 Hz` Frequency slider in NEURO**, battery/charging status, boot-fault banner, and **19-column local CSV session recording**. |
-| [`apps/wearos_watch/`](apps/wearos_watch/) | **Tremor Watch** (Wear OS) | Wrist-ready live graph, compact `MM:SS` session countdown, Pause / Suspend HV / Resume / Mode controls, `20–500 µs` intensity stepper, **EMD stepper in FES** / **`5–20 Hz` Frequency stepper in NEURO**, and battery/charging readout. |
+| [`apps/android_phone/`](apps/android_phone/) | **Tremor Control** (Android Phone) | Live tremor & pulse graph, `32.sp` held **15-minute session countdown**, Pause / Suspend HV / Resume / Mode toggle, `20–500 µs` intensity & EMD/`5–20 Hz` Frequency sliders, **TPNS 2/3-Ch & Phase Alt**, **Phase Offset (`0–359°`)**, **Jitter / Adapt / 10s FFT Cal / Per-Nerve Ceilings**, **SHA-256 BLE OTA**, auto-shown **Rev D/E `MCP4728`/`ADS1015` controls**, **Daily Trends (`0–4` scale) + `1–5` comfort rating**, and **30-column local CSV export** (`tremor_<deviceId>_<timestamp>.csv`). |
+| [`apps/wearos_watch/`](apps/wearos_watch/) | **Tremor Watch** (Wear OS) | Wrist-ready live graph, compact `MM:SS` session countdown, Pause / Suspend HV / Resume / Mode controls, `20–500 µs` intensity stepper, **EMD / `5–20 Hz` Frequency stepper**, Jitter & 10s Calibrate chips, unique `deviceId` tracking, and battery/charging readout. |
 
 ### Build (Gradle)
 ```powershell

@@ -34,11 +34,23 @@ object TremorRepository {
         _uiState.update { it.copy(serviceRunning = running) }
     }
 
+    private fun extractDeviceIdFromName(name: String): String {
+        val m = Regex("-([0-9A-Fa-f]{4})$").find(name.trim())
+        return m?.groupValues?.get(1)?.uppercase() ?: ""
+    }
+
     fun setConnectionState(state: ConnectionState, deviceName: String = _uiState.value.deviceName) {
         _uiState.update {
+            val nextName = if (state == ConnectionState.DISCONNECTED) "" else deviceName
+            val nextId = when {
+                state == ConnectionState.DISCONNECTED -> ""
+                it.deviceId.isNotEmpty() && state == ConnectionState.CONNECTED && nextName == it.deviceName -> it.deviceId
+                else -> extractDeviceIdFromName(nextName).ifEmpty { it.deviceId }
+            }
             it.copy(
                 connectionState = state,
-                deviceName = if (state == ConnectionState.DISCONNECTED) "" else deviceName
+                deviceName = nextName,
+                deviceId = nextId
             )
         }
     }
@@ -58,6 +70,7 @@ object TremorRepository {
                     _uiState.update { current ->
                         current.copy(
                             firmwareVersion = reply.fw ?: current.firmwareVersion,
+                            deviceId = reply.deviceId ?: current.deviceId,
                             lastMessage = when {
                                 reply.error != null -> "Error: ${reply.error}"
                                 reply.state != null -> "State: ${reply.state}"

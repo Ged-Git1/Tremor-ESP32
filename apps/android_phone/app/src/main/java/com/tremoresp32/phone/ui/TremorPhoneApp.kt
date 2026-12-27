@@ -36,8 +36,10 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +47,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -57,10 +60,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +88,7 @@ import com.tremoresp32.phone.ble.SavedRecording
 import com.tremoresp32.phone.ble.TelemetrySample
 import com.tremoresp32.phone.ble.TremorRepository
 import com.tremoresp32.phone.ble.TremorUiState
+import com.tremoresp32.phone.data.SessionSummaryEntry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -222,6 +230,13 @@ fun TremorPhoneApp(
                     onDeleteRecording = onDeleteRecording
                 )
             }
+
+            if (state.showComfortPrompt) {
+                ComfortRatingDialog(
+                    onDismiss = { TremorRepository.dismissComfortPrompt() },
+                    onSubmit = { rating -> TremorRepository.submitComfortRating(rating) }
+                )
+            }
         }
     }
 }
@@ -348,11 +363,50 @@ private fun DashboardTab(
             }
         }
 
-        // 4. Intensity & EMD Tuning
+        // 4. Intensity & EMD / Frequency Tuning
         item {
             TuningCard(
                 enabled = connected,
-                latest = latest
+                latest = latest,
+                tpnsPattern = state.tpnsPattern
+            )
+        }
+
+        // 4b. TPNS / Adaptive Controls (shown on V8.4+ / TPNS firmware)
+        if (state.firmwareVersion.contains("TPNS", ignoreCase = true) ||
+            state.firmwareVersion.startsWith("V8.4", ignoreCase = true) ||
+            latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
+        ) {
+            item {
+                TpnsAdaptiveCard(
+                    enabled = connected,
+                    latest = latest,
+                    fesPhaseDeg = state.fesPhaseDeg,
+                    tpnsPattern = state.tpnsPattern
+                )
+            }
+        }
+
+        // 4c. Rev D Compact / Rev E Hardware Controls (auto-shown when MCP4728 or ADS1015 detected)
+        if (latest.dacPresent || latest.adcPresent) {
+            item {
+                RevEHardwareCard(
+                    enabled = connected,
+                    latest = latest,
+                    targetCurrentMa = state.targetCurrentMa,
+                    targetHvVolts = state.targetHvVolts,
+                    openLeadGuard = state.openLeadGuard
+                )
+            }
+        }
+
+        // 4d. Multi-Session Daily Trends (0-4 Scale) & Comfort Ratings
+        item {
+            TrendsAndHistoryCard(
+                entries = state.sessionHistory,
+                connected = connected,
+                onRequestSummary = { TremorRepository.sendCommand("GET_SUM") },
+                onRateLatest = { TremorRepository.openComfortPrompt() }
             )
         }
 
@@ -368,6 +422,582 @@ private fun DashboardTab(
             }
         }
     }
+}
+
+@Composable
+private fun TpnsAdaptiveCard(
+    enabled: Boolean,
+    latest: TelemetrySample,
+    fesPhaseDeg: Int,
+    tpnsPattern: Int
+) {
+    var medUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
+    var radUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
+    var ulnUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
+    var localPhaseDeg by remember(fesPhaseDeg) { mutableStateOf(fesPhaseDeg.coerceIn(0, 359)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "TPNS & Adaptive Controls",
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+                Text(
+                    "Ch: ${latest.muxChannelName}  •  Pwr: ${"%.2f".format(latest.bandPwr)}",
+                    color = Color(0xFF2DD4BF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("MODE,TPNS2") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (tpnsPattern == 2) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                ) { Text("TPNS 2-Ch", fontSize = 11.sp) }
+                FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("MODE,TPNS3") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (tpnsPattern == 3) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                ) { Text("TPNS 3-Ch", fontSize = 11.sp) }
+                FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("MODE,TPNS_PHASE") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (tpnsPattern == 4) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                ) { Text("Phase Alt", fontSize = 11.sp) }
+            }
+
+            Text(
+                "Phase Offset (0°–359° • FES & Phase Alt)",
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 90, 180, 270).forEach { deg ->
+                    FilledTonalButton(
+                        onClick = {
+                            localPhaseDeg = deg
+                            TremorRepository.sendCommand("PHASE,$deg")
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (localPhaseDeg == deg) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("$deg°", fontSize = 11.sp) }
+                }
+            }
+            TuningRow(
+                label = "Phase Angle",
+                valueText = "$localPhaseDeg°",
+                value = localPhaseDeg.toFloat(),
+                range = 0f..345f,
+                step = 15,
+                enabled = enabled,
+                onNewValue = { v ->
+                    localPhaseDeg = v
+                    TremorRepository.sendCommand("PHASE,$v")
+                }
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (latest.jitterOn) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White
+                    )
+                ) { Text(if (latest.jitterOn) "Jitter: ON" else "Jitter: OFF", fontSize = 12.sp) }
+
+                FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (latest.adaptOn) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White
+                    )
+                ) { Text(if (latest.adaptOn) "Adapt: ON" else "Adapt: OFF", fontSize = 12.sp) }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { TremorRepository.sendCommand("CAL") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Calibrate (10s FFT)", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = { TremorRepository.sendCommand("GET_SUM") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Summary", fontSize = 11.sp) }
+            }
+
+            Text(
+                "Per-Nerve Comfort Ceilings",
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp
+            )
+            TuningRow(
+                label = "Median (MED)",
+                valueText = "${medUs.toInt()} µs",
+                value = medUs,
+                range = 20f..500f,
+                step = 10,
+                enabled = enabled,
+                onNewValue = { v ->
+                    medUs = v.toFloat()
+                    TremorRepository.sendCommand("INT_CH,MED,$v")
+                }
+            )
+            TuningRow(
+                label = "Radial (RAD)",
+                valueText = "${radUs.toInt()} µs",
+                value = radUs,
+                range = 20f..500f,
+                step = 10,
+                enabled = enabled,
+                onNewValue = { v ->
+                    radUs = v.toFloat()
+                    TremorRepository.sendCommand("INT_CH,RAD,$v")
+                }
+            )
+            TuningRow(
+                label = "Ulnar (ULN)",
+                valueText = "${ulnUs.toInt()} µs",
+                value = ulnUs,
+                range = 20f..500f,
+                step = 10,
+                enabled = enabled,
+                onNewValue = { v ->
+                    ulnUs = v.toFloat()
+                    TremorRepository.sendCommand("INT_CH,ULN,$v")
+                }
+            )
+
+            // SHA-256 verified BLE OTA firmware update (shown when firmware exposes OTA_DATA char)
+            val otaSupported by TremorRepository.otaSupported.collectAsState()
+            val otaProgress by TremorRepository.otaProgress.collectAsState()
+            val ctx = LocalContext.current
+            val pickFirmwareLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes != null) {
+                        TremorRepository.startOtaUpdate(bytes)
+                    } else {
+                        TremorRepository.setMessage("Failed to read firmware .bin")
+                    }
+                }
+            }
+            if (otaSupported) {
+                val prog = otaProgress
+                if (prog != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("BLE OTA Flashing (SHA-256)", fontSize = 11.sp, color = Color(0xFF2DD4BF))
+                            Text("$prog%", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { (prog / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = { TremorRepository.abortOtaUpdate() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Cancel OTA", fontSize = 11.sp) }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { pickFirmwareLauncher.launch(arrayOf("*/*")) },
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("OTA Update Firmware (.bin, SHA-256)", fontSize = 11.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RevEHardwareCard(
+    enabled: Boolean,
+    latest: TelemetrySample,
+    targetCurrentMa: Float,
+    targetHvVolts: Float,
+    openLeadGuard: Boolean
+) {
+    var localCurrMa by remember(targetCurrentMa) { mutableStateOf(targetCurrentMa.coerceIn(0.5f, 10.0f)) }
+    var localHvVolts by remember(targetHvVolts) { mutableStateOf(targetHvVolts.coerceIn(74f, 80f)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Rev D/E Hardware Drivers",
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+                val chips = buildList {
+                    if (latest.dacPresent) add("MCP4728")
+                    if (latest.adcPresent) add("ADS1015")
+                }.joinToString(" + ")
+                Text(
+                    chips,
+                    color = Color(0xFF38BDF8),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (latest.dacPresent) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Peak Current Limit (DAC A)", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                        Text(
+                            "${"%.1f".format(localCurrMa)} mA",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Slider(
+                        value = localCurrMa,
+                        onValueChange = { raw ->
+                            localCurrMa = ((raw * 2f).roundToInt() / 2f).coerceIn(0.5f, 10.0f)
+                        },
+                        onValueChangeFinished = {
+                            TremorRepository.sendCommand(String.format(Locale.US, "CURR,%.1f", localCurrMa))
+                        },
+                        valueRange = 0.5f..10.0f,
+                        steps = 18,
+                        enabled = enabled,
+                        colors = SliderDefaults.colors(
+                            thumbColor = ColorStandby,
+                            activeTrackColor = ColorStandby
+                        )
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Dynamic HV Rail Trim (DAC B)", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                        Text(
+                            "${localHvVolts.roundToInt()} V (live ${"%.1f".format(latest.hvBusVolts)} V)",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Slider(
+                        value = localHvVolts,
+                        onValueChange = { raw ->
+                            localHvVolts = raw.roundToInt().toFloat().coerceIn(74f, 80f)
+                        },
+                        onValueChangeFinished = {
+                            TremorRepository.sendCommand("HV,${localHvVolts.roundToInt()}")
+                        },
+                        valueRange = 74f..80f,
+                        steps = 5,
+                        enabled = enabled,
+                        colors = SliderDefaults.colors(
+                            thumbColor = ColorPaused,
+                            activeTrackColor = ColorPaused
+                        )
+                    )
+                }
+            }
+
+            if (latest.adcPresent) {
+                val contactColor = if (latest.contactOk) ColorActive else ColorFault
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(contactColor)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (latest.contactOk) {
+                                "Contact OK (${latest.senseTapMv} mV)"
+                            } else {
+                                "OPEN LEAD (${latest.senseTapMv} mV)"
+                            },
+                            color = contactColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("OPENLEAD,TOGGLE") },
+                        enabled = enabled,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (openLeadGuard) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            if (openLeadGuard) "Guard: ON" else "Guard: OFF",
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendsAndHistoryCard(
+    entries: List<SessionSummaryEntry>,
+    connected: Boolean,
+    onRequestSummary: () -> Unit,
+    onRateLatest: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Daily Trends (0–4 Scale)",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        "Cyan: Tremor Lv (0–4)  •  Green: Comfort (1–5)",
+                        color = Color(0xFF64748B),
+                        fontSize = 10.sp
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(
+                        onClick = onRequestSummary,
+                        enabled = connected,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) { Text("Sync", fontSize = 11.sp) }
+                    FilledTonalButton(
+                        onClick = onRateLatest,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) { Text("Rate 1–5", fontSize = 11.sp) }
+                }
+            }
+
+            val plotEntries = entries.takeLast(14)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GraphBg)
+            ) {
+                val padX = 16.dp.toPx()
+                val padY = 14.dp.toPx()
+                val w = (size.width - padX * 2f).coerceAtLeast(1f)
+                val h = (size.height - padY * 2f).coerceAtLeast(1f)
+
+                // Horizontal grid lines for levels 0..4
+                for (lvl in 0..4) {
+                    val y = padY + h * (1f - lvl / 4f)
+                    drawLine(
+                        color = Color(0xFF1E293B),
+                        start = Offset(padX, y),
+                        end = Offset(padX + w, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                if (plotEntries.isNotEmpty()) {
+                    val stepX = if (plotEntries.size > 1) w / (plotEntries.size - 1) else 0f
+                    val tremorPath = Path()
+                    plotEntries.forEachIndexed { i, e ->
+                        val x = if (plotEntries.size > 1) padX + i * stepX else padX + w / 2f
+                        val y = padY + h * (1f - e.tremorLevel.coerceIn(0, 4) / 4f)
+                        if (i == 0) tremorPath.moveTo(x, y) else tremorPath.lineTo(x, y)
+                    }
+                    if (plotEntries.size > 1) {
+                        drawPath(
+                            path = tremorPath,
+                            color = ColorWaveform,
+                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    plotEntries.forEachIndexed { i, e ->
+                        val x = if (plotEntries.size > 1) padX + i * stepX else padX + w / 2f
+                        val yT = padY + h * (1f - e.tremorLevel.coerceIn(0, 4) / 4f)
+                        drawCircle(color = ColorWaveform, radius = 4.dp.toPx(), center = Offset(x, yT))
+
+                        e.comfortRating?.let { r ->
+                            val yC = padY + h * (1f - (r.coerceIn(1, 5) - 1f) / 4f)
+                            drawCircle(color = ColorActive, radius = 4.dp.toPx(), center = Offset(x, yC))
+                        }
+                    }
+                }
+            }
+
+            val recent = entries.sortedByDescending { it.timestampMs }.take(3)
+            if (recent.isEmpty()) {
+                Text(
+                    "No session summaries saved yet. Tap Sync while connected or Rate 1–5 after a session.",
+                    color = Color(0xFF64748B),
+                    fontSize = 11.sp
+                )
+            } else {
+                val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    recent.forEach { e ->
+                        val mins = (e.activeSec + 59) / 60
+                        val comfortStr = e.comfortRating?.let { " • Comfort $it/5" } ?: ""
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                fmt.format(Date(e.timestampMs)),
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                "Lv ${e.tremorLevel}/4 • ${mins}m • avg ${"%.2f".format(e.avgPwr)}$comfortStr",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComfortRatingDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (Int) -> Unit
+) {
+    var selected by remember { mutableIntStateOf(4) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardDark,
+        title = {
+            Text("Session Comfort Rating", color = Color.White, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "How comfortable was this stimulation session? (1 = Uncomfortable, 5 = Very Comfortable)",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    (1..5).forEach { score ->
+                        FilledTonalButton(
+                            onClick = { selected = score },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (selected == score) ColorActive else Color(0xFF1E293B),
+                                contentColor = if (selected == score) Color.Black else Color.White
+                            ),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Text("$score", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(selected) }) {
+                Text("Save Rating")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Skip", color = Color(0xFF94A3B8))
+            }
+        }
+    )
 }
 
 @Composable
@@ -651,7 +1281,8 @@ private fun TremorPhoneWaveformCanvas(
 @Composable
 private fun TuningCard(
     enabled: Boolean,
-    latest: TelemetrySample
+    latest: TelemetrySample,
+    tpnsPattern: Int
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = CardDark),
@@ -674,7 +1305,7 @@ private fun TuningCard(
                 onNewValue = { v -> TremorRepository.sendCommand("INT,$v") }
             )
 
-            if (!latest.neuromodMode) {
+            if (!latest.neuromodMode || tpnsPattern == 4) {
                 TuningRow(
                     label = "EMD Phase Advance",
                     valueText = "${latest.emdMs} ms",

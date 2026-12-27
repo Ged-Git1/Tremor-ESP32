@@ -49,6 +49,7 @@ class TremorBleService : Service() {
         val SERVICE_UUID: UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
         val RX_CHAR_UUID: UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
         val TX_CHAR_UUID: UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+        val OTA_DATA_CHAR_UUID: UUID = UUID.fromString("6E400005-B5A3-F393-E0A9-E50E24DCCA9E")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
 
         fun startAndConnect(context: Context) {
@@ -75,6 +76,7 @@ class TremorBleService : Service() {
     private var scanner: BluetoothLeScanner? = null
     private var gatt: BluetoothGatt? = null
     private var rxChar: BluetoothGattCharacteristic? = null
+    private var otaDataChar: BluetoothGattCharacteristic? = null
     private var isScanning = false
     private var userRequestedDisconnect = false
     private var lastNotificationText = ""
@@ -102,6 +104,7 @@ class TremorBleService : Service() {
         createNotificationChannel()
         TremorRepository.setServiceRunning(true)
         TremorRepository.registerCommandSender { cmd -> writeCommand(cmd) }
+        TremorRepository.registerOtaChunkSender { chunk -> writeOtaChunk(chunk) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -303,6 +306,8 @@ class TremorBleService : Service() {
                 return
             }
             rxChar = service.getCharacteristic(RX_CHAR_UUID)
+            otaDataChar = service.getCharacteristic(OTA_DATA_CHAR_UUID)
+            TremorRepository.setOtaSupported(otaDataChar != null)
             val txChar = service.getCharacteristic(TX_CHAR_UUID)
             if (txChar == null) {
                 handleDisconnect(g, "TX characteristic missing")
@@ -387,6 +392,9 @@ class TremorBleService : Service() {
     @SuppressLint("MissingPermission")
     private fun handleDisconnect(g: BluetoothGatt, reason: String) {
         rxChar = null
+        otaDataChar = null
+        TremorRepository.setOtaSupported(false)
+        TremorRepository.onOtaEvent("ERR", null, "BLE disconnected")
         if (gatt === g) {
             gatt = null
         }
@@ -430,10 +438,33 @@ class TremorBleService : Service() {
     }
 
     @SuppressLint("MissingPermission")
+    private fun writeOtaChunk(chunk: ByteArray): Boolean {
+        val g = gatt ?: return false
+        val ch = otaDataChar ?: return false
+        val writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeCharacteristic(ch, chunk, writeType) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                ch.writeType = writeType
+                @Suppress("DEPRECATION")
+                ch.value = chunk
+                @Suppress("DEPRECATION")
+                g.writeCharacteristic(ch)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     private fun cleanupBle() {
         stopScan()
         mainHandler.removeCallbacks(reconnectRunnable)
         rxChar = null
+        otaDataChar = null
+        TremorRepository.setOtaSupported(false)
         gatt?.let { g ->
             try {
                 g.disconnect()

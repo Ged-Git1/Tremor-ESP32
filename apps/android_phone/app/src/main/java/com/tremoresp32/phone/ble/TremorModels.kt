@@ -1,5 +1,6 @@
 package com.tremoresp32.phone.ble
 
+import com.tremoresp32.phone.data.SessionSummaryEntry
 import org.json.JSONObject
 import java.util.Locale
 
@@ -22,12 +23,30 @@ data class TelemetrySample(
     val battPct: Int = -1,
     val chgState: Int = 0,
     val sessionRemSec: Int = 900,
+    val gyroMag: Float = 0f,
+    val bandPwr: Float = 0f,
+    val domAxis: Int = 2,
+    val muxCh: Int = 0,
+    val jitterOn: Boolean = false,
+    val adaptOn: Boolean = false,
+    val dacPresent: Boolean = false,
+    val adcPresent: Boolean = false,
+    val senseTapMv: Int = 0,
+    val contactOk: Boolean = true,
+    val deviceId: String = "",
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val hasBatteryGauge: Boolean get() = battPct >= 0 && battMv > 0
     val isCharging: Boolean get() = chgState == 1
     val isChargeFull: Boolean get() = chgState == 2
     val isUsbConnected: Boolean get() = chgState >= 1
+    val muxChannelName: String
+        get() = when (muxCh) {
+            1 -> "MED"
+            2 -> "RAD"
+            3 -> "ULN"
+            else -> "OFF"
+        }
     val sessionRemainingFormatted: String
         get() {
             val clamped = sessionRemSec.coerceAtLeast(0)
@@ -36,7 +55,7 @@ data class TelemetrySample(
 
     fun toCsvRow(): String = String.format(
         Locale.US,
-        "%d,%.3f,%.2f,%d,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+        "%d,%.3f,%.2f,%d,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%s",
         timestampMs,
         tremorAcc,
         trackedHz,
@@ -55,12 +74,23 @@ data class TelemetrySample(
         battMv,
         battPct,
         chgState,
-        sessionRemSec
+        sessionRemSec,
+        gyroMag,
+        bandPwr,
+        domAxis,
+        muxCh,
+        if (jitterOn) 1 else 0,
+        if (adaptOn) 1 else 0,
+        if (dacPresent) 1 else 0,
+        if (adcPresent) 1 else 0,
+        senseTapMv,
+        if (contactOk) 1 else 0,
+        deviceId
     )
 
     companion object {
         const val CSV_HEADER =
-            "timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec"
+            "timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec,gyroMag,bandPwr,domAxis,muxCh,jitterOn,adaptOn,dacPresent,adcPresent,senseTapMv,contactOk,deviceId"
     }
 }
 
@@ -93,7 +123,15 @@ data class SavedRecording(
 data class TremorUiState(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val deviceName: String = "",
+    val deviceId: String = "",
     val firmwareVersion: String = "",
+    val fesPhaseDeg: Int = 270,
+    val tpnsPattern: Int = 0,
+    val targetCurrentMa: Float = 8.0f,
+    val targetHvVolts: Float = 80.0f,
+    val openLeadGuard: Boolean = true,
+    val sessionHistory: List<SessionSummaryEntry> = emptyList(),
+    val showComfortPrompt: Boolean = false,
     val latest: TelemetrySample = TelemetrySample(),
     val history: List<TelemetrySample> = emptyList(),
     val lastMessage: String? = null,
@@ -120,8 +158,14 @@ data class TremorUiState(
 
 data class JsonReply(
     val fw: String? = null,
+    val deviceId: String? = null,
     val state: String? = null,
     val mode: String? = null,
+    val phaseDeg: Int? = null,
+    val tpnsPat: Int? = null,
+    val currMa: Float? = null,
+    val targetHv: Float? = null,
+    val openLeadGuard: Boolean? = null,
     val error: String? = null,
     val ok: Boolean? = null
 )
@@ -152,6 +196,16 @@ object TremorTelemetryParser {
                 battPct = parts.getOrNull(15)?.toIntOrNull() ?: -1,
                 chgState = parts.getOrNull(16)?.toIntOrNull() ?: 0,
                 sessionRemSec = parts.getOrNull(17)?.toIntOrNull() ?: 900,
+                gyroMag = parts.getOrNull(18)?.toFloatOrNull() ?: 0f,
+                bandPwr = parts.getOrNull(19)?.toFloatOrNull() ?: 0f,
+                domAxis = parts.getOrNull(20)?.toIntOrNull() ?: 2,
+                muxCh = parts.getOrNull(21)?.toIntOrNull() ?: 0,
+                jitterOn = parts.getOrNull(22) == "1",
+                adaptOn = parts.getOrNull(23) == "1",
+                dacPresent = parts.getOrNull(24) == "1",
+                adcPresent = parts.getOrNull(25) == "1",
+                senseTapMv = parts.getOrNull(26)?.toIntOrNull() ?: 0,
+                contactOk = parts.getOrNull(27)?.let { it == "1" } ?: true,
                 timestampMs = System.currentTimeMillis()
             )
         } catch (_: Exception) {
@@ -166,8 +220,14 @@ object TremorTelemetryParser {
             val obj = JSONObject(trimmed)
             JsonReply(
                 fw = obj.optString("fw", "").ifEmpty { null },
+                deviceId = obj.optString("deviceId", "").ifEmpty { null },
                 state = obj.optString("state", "").ifEmpty { null },
                 mode = obj.optString("mode", "").ifEmpty { null },
+                phaseDeg = if (obj.has("phaseDeg")) obj.optInt("phaseDeg") else null,
+                tpnsPat = if (obj.has("tpnsPat")) obj.optInt("tpnsPat") else null,
+                currMa = if (obj.has("currMa")) obj.optDouble("currMa").toFloat() else null,
+                targetHv = if (obj.has("targetHv")) obj.optDouble("targetHv").toFloat() else null,
+                openLeadGuard = if (obj.has("openLeadGuard")) obj.optInt("openLeadGuard") == 1 else null,
                 error = obj.optString("err", "").ifEmpty { null },
                 ok = if (obj.has("ok")) obj.optInt("ok") == 1 else null
             )

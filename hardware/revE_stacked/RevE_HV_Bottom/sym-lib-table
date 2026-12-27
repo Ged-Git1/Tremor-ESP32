@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "RevE")(type "KiCad")(uri "${KIPRJMOD}/../libs/RevE.kicad_sym")(options "")(descr "Shared Rev E Stacked symbols"))
+)

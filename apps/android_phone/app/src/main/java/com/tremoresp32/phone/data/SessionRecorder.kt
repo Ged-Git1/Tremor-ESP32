@@ -30,11 +30,16 @@ class SessionRecorder(private val appContext: Context) {
     private fun recordingsDir(): File =
         File(appContext.filesDir, "recordings").apply { mkdirs() }
 
-    fun start(): String {
+    fun start(deviceId: String = ""): String {
         synchronized(lock) {
             stopInternal(exportToDocuments = false)
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val fileName = "tremor_$stamp.csv"
+            val cleanId = deviceId.replace(Regex("[^A-Za-z0-9]"), "")
+            val fileName = if (cleanId.isNotEmpty()) {
+                "tremor_${cleanId}_$stamp.csv"
+            } else {
+                "tremor_$stamp.csv"
+            }
             val file = File(recordingsDir(), fileName)
             val bw = BufferedWriter(FileWriter(file, false))
             bw.write(TelemetrySample.CSV_HEADER)

@@ -1,0 +1,18 @@
+Status,Ref,Qty,Value,Part / MPN,Package,Net / Function,Roadmap Ref
+MODIFIED,R9,1,68R 1%,UNI-ROYAL 0805W8F680JT5E (replaces 27R),0805,~9.5 mA hardware current ceiling,#7
+RETAINED,C18,1,1nF 50V,Samsung CL05B102KB5NNNC,0402,HV_FB noise filter across R6,RevC fix
+ADDED,J3,1,2.5mm TENS Jack,Same Sky SJ1-2513-SMT-TR,SMD 11.5x5.0mm,RAD nerve output jack (shares ELEC_B return),#11
+ADDED,J4,1,2.5mm TENS Jack,Same Sky SJ1-2513-SMT-TR,SMD 11.5x5.0mm,ULN nerve output jack (shares ELEC_B return),#11
+ADDED,"U7, U8",2,AQW214S,Panasonic AQW214SX (dual 400V PhotoMOS),SOP-8_PhotoMOS_W9.4mm,Galvanically isolated 3-ch electrode mux,#11
+ADDED,"R28, R29, R30",3,330R 1%,UNI-ROYAL 0402WGF3300TCE,0402,PhotoMOS LED drive from D6/D7/D14,#11
+ADDED,U9,1,MCP4728,Microchip MCP4728-E/UN (I2C 0x60),TSSOP-10_3x3mm,Quad 12-bit I2C DAC (I_LIM + HV trim),#9
+ADDED,C19,1,100nF 50V,Samsung CL05B104KB54PNC,0402,U9 VDD bypass cap,#9
+ADDED,U10,1,TLV2372,TI TLV2372ID,SOIC-8,Rail-to-rail op-amp for programmable I_LIM,#9
+ADDED,R31,1,10k 1%,UNI-ROYAL 0402WGF1002TCE,0402,I_LIM op-amp output to LIM_G bias,#9
+ADDED,R34,1,150k 1% 200V,Vishay CRCW1206150KFKEA,1206,DAC_B to HV_FB dynamic rail trim (40-80 V),#9
+ADDED,U11,1,ADS1015,TI ADS1015IDGSR (I2C 0x48),TSSOP-10_3x3mm,12-bit I2C ADC for electrode impedance sense,#10
+ADDED,C20,1,100nF 50V,Samsung CL05B104KB54PNC,0402,U11 VDD bypass cap,#10
+ADDED,D7,1,BAT54S,Nexperia BAT54S,SOT-23,Dual Schottky clamp on SENSE_TAP to 3V3/GND,#10
+ADDED,R35,1,10k 1%,UNI-ROYAL 0402WGF1002TCE,0402,Current-sense tap from LIM_S to ADS1015,#10
+ADDED,C21,1,1nF 50V,Samsung CL05B102KB5NNNC,0402,RC filter on SENSE_TAP,#10
+NOTE,COM_RET_PAD,1,>=900mm2 return,25x38mm return + 20x20mm active,External,Keeps RMS current density <= 0.6 mA/cm2,#8

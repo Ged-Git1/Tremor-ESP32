@@ -1,0 +1,119 @@
+(footprint "D_SMB"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at -1.5 2.9 0)
+		(layer "F.SilkS")
+		(uuid "60c81189-f260-4be7-b347-03d5d385277c")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.15)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Value" "D_SMB"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "c095bb22-3cdf-46c7-8e83-a00307549be8")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.1)
+			)
+			(justify mirror)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "35e0ef96-8d40-46fb-aafb-e2610fc18aee")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.76 -2.02)
+		(end 0.76 -2.02)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3944c435-9d6a-46b4-b76d-15b208805430")
+	)
+	(fp_line
+		(start -0.76 2.02)
+		(end 0.76 2.02)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9c028fd4-ddb8-49bf-8d15-c825cfbf77f2")
+	)
+	(fp_line
+		(start 3.58 -1.25)
+		(end 3.58 1.25)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "228d424b-2f07-462e-ad72-8d984235476d")
+	)
+	(fp_rect
+		(start -2.55 -2.05)
+		(end 2.55 2.05)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "2c504dd8-2088-4de9-bbfb-d8eaa7a1baa8")
+	)
+	(fp_rect
+		(start -2.3 -1.8)
+		(end 2.3 1.8)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "7aa24d31-24a0-43b2-85c9-00e1fecd7a08")
+	)
+	(pad "1" smd rect
+		(at 2.15 0)
+		(size 2.3 2.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "748c724a-481a-4da9-8258-aea78218af3b")
+	)
+	(pad "2" smd rect
+		(at -2.15 0)
+		(size 2.3 2.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "6b93657a-5ee1-4fcc-a8e9-85cb78333b7b")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMB.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 180)
+		)
+	)
+)

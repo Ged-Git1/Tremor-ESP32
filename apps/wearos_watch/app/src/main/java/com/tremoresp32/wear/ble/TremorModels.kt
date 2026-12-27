@@ -21,12 +21,25 @@ data class TelemetrySample(
     val battPct: Int = -1,      // -1 when MAX17048 fuel gauge is not attached
     val chgState: Int = 0,      // 0 = On Battery, 1 = Charging (USB), 2 = Full (USB)
     val sessionRemSec: Int = 900, // Remaining seconds in 15-min auto-pause session timer
+    val gyroMag: Float = 0f,
+    val bandPwr: Float = 0f,
+    val domAxis: Int = 2,
+    val muxCh: Int = 0,
+    val jitterOn: Boolean = false,
+    val adaptOn: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val hasBatteryGauge: Boolean get() = battPct >= 0 && battMv > 0
     val isCharging: Boolean get() = chgState == 1
     val isChargeFull: Boolean get() = chgState == 2
     val isUsbConnected: Boolean get() = chgState >= 1
+    val muxChannelName: String
+        get() = when (muxCh) {
+            1 -> "MED"
+            2 -> "RAD"
+            3 -> "ULN"
+            else -> "OFF"
+        }
     val sessionRemainingFormatted: String
         get() {
             val clamped = sessionRemSec.coerceAtLeast(0)
@@ -56,6 +69,7 @@ enum class DeviceBannerState {
 data class TremorUiState(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val deviceName: String = "",
+    val deviceId: String = "",
     val firmwareVersion: String = "",
     val latest: TelemetrySample = TelemetrySample(),
     val history: List<TelemetrySample> = emptyList(),
@@ -102,6 +116,12 @@ object TremorTelemetryParser {
                 battPct = parts.getOrNull(15)?.toIntOrNull() ?: -1,
                 chgState = parts.getOrNull(16)?.toIntOrNull() ?: 0,
                 sessionRemSec = parts.getOrNull(17)?.toIntOrNull() ?: 900,
+                gyroMag = parts.getOrNull(18)?.toFloatOrNull() ?: 0f,
+                bandPwr = parts.getOrNull(19)?.toFloatOrNull() ?: 0f,
+                domAxis = parts.getOrNull(20)?.toIntOrNull() ?: 2,
+                muxCh = parts.getOrNull(21)?.toIntOrNull() ?: 0,
+                jitterOn = parts.getOrNull(22) == "1",
+                adaptOn = parts.getOrNull(23) == "1",
                 timestampMs = System.currentTimeMillis()
             )
         } catch (_: Exception) {
@@ -116,6 +136,7 @@ object TremorTelemetryParser {
             val obj = JSONObject(trimmed)
             JsonReply(
                 fw = obj.optString("fw", "").ifEmpty { null },
+                deviceId = obj.optString("deviceId", "").ifEmpty { null },
                 state = obj.optString("state", "").ifEmpty { null },
                 mode = obj.optString("mode", "").ifEmpty { null },
                 error = obj.optString("err", "").ifEmpty { null },
@@ -129,6 +150,7 @@ object TremorTelemetryParser {
 
 data class JsonReply(
     val fw: String? = null,
+    val deviceId: String? = null,
     val state: String? = null,
     val mode: String? = null,
     val error: String? = null,
