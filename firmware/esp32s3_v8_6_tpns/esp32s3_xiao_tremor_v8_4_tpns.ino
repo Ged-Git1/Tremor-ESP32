@@ -43,6 +43,7 @@
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 #include "soc/gpio_reg.h"  // Direct atomic GPIO register access (REG_WRITE)
+#include "esp_rom_sys.h"   // Mask-ROM esp_rom_delay_us() for IRAM-safe 5 us sub-tick trim
 
 // BLE Libraries (supports both Arduino-ESP32 v2.x/v3.x and v4.0+)
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(4, 0, 0)
@@ -116,11 +117,11 @@ volatile uint8_t currentChgState = 0;           // 0=Battery, 1=Charging, 2=Full
 // ============================================================================
 // NEUROMODULATION MODE CONFIGURATION (Neupulse-style 5-20 Hz entrainment)
 // ============================================================================
-const uint32_t EMS_TICK_US             = 5;                        // 5 µs timer resolution (200 kHz ISR)
-const uint32_t EMS_TIMER_HZ            = 1000000UL / EMS_TICK_US;  // 200,000 Hz
-const uint32_t FES_PERIOD_TICKS        = 25000UL / EMS_TICK_US;    // 5,000 ticks = 25 ms FES cycle (40 Hz max)
-const uint8_t  NEURO_FREQ_MIN_HZ       = 5;      // 200 ms period (40,000 ticks @ 200 kHz)
-const uint8_t  NEURO_FREQ_MAX_HZ       = 20;     // 50 ms period (10,000 ticks @ 200 kHz; well above 25 ms floor)
+const uint32_t EMS_TICK_US             = 10;                       // 10 µs timer tick (100 kHz ISR; avoids Core 1 starvation)
+const uint32_t EMS_TIMER_HZ            = 1000000UL / EMS_TICK_US;  // 100,000 Hz
+const uint32_t FES_PERIOD_TICKS        = 25000UL / EMS_TICK_US;    // 2,500 ticks = 25 ms FES cycle (40 Hz max)
+const uint8_t  NEURO_FREQ_MIN_HZ       = 5;      // 200 ms period (20,000 ticks @ 100 kHz)
+const uint8_t  NEURO_FREQ_MAX_HZ       = 20;     // 50 ms period (5,000 ticks @ 100 kHz; well above 25 ms floor)
 const uint8_t  NEURO_FREQ_DEFAULT_HZ   = 10;     // Default 10 Hz (Neupulse protocol)
 const uint16_t NEURO_DEFAULT_PULSE_US  = 40;     // 40 µs gentle starting point at 24 mA (0.96 µC); titrate up with INT+
 const uint16_t NEURO_ON_SAMPLES        = 100;    // 1.0 s ON window @ 100 Hz control loop
@@ -242,8 +243,8 @@ int getSessionRemainingSec() {
 }
 volatile bool nvsSaveInProgress = false;        // Blocks Core 1 & ISR stimulation during NVS flash writes
 volatile float currentHvVolts = 0.0f;           // Volatile for safe cross-task access (Core 0 Safety -> BLE)
-volatile uint32_t controlWatchdogTicks = 0;               // Incremented at 200 kHz in ISR; reset by Core 1 (100 Hz)
-const uint32_t WATCHDOG_TIMEOUT_TICKS = 30000UL / EMS_TICK_US; // 6,000 ticks = 30.0 ms (3x 10 ms control loop)
+volatile uint32_t controlWatchdogTicks = 0;               // Incremented at 100 kHz in ISR; reset by Core 1 (100 Hz)
+const uint32_t WATCHDOG_TIMEOUT_TICKS = 30000UL / EMS_TICK_US; // 3,000 ticks = 30.0 ms (3x 10 ms control loop)
 portMUX_TYPE faultMsgMux = portMUX_INITIALIZER_UNLOCKED;
 char faultReason[96] = "";                      // Human-readable boot/runtime fault reason for BLE apps
 volatile bool faultAnnouncedBle = false;
@@ -987,17 +988,18 @@ portMUX_TYPE timerMux = portMUX_INITIALIZER_UNLOCKED;
 
 volatile bool emsBurstActive = false;
 volatile bool pulsePairActive = false;      // True while a biphasic pulse pair is actively in flight
-volatile uint32_t isrCurrentTick = 0;       // Current 5 us tick inside active period (for ADS1015 alignment)
-volatile uint16_t pulseWidthTicks = 200 / EMS_TICK_US; // (1 tick = 5 µs)
-const uint32_t interPhaseGapTicks = 40UL / EMS_TICK_US; // 8 ticks = 40 µs inter-phase ground clamp
+volatile uint32_t isrCurrentTick = 0;       // Current 10 us tick inside active period (for ADS1015 alignment)
+volatile uint16_t pulseWidthUs = 100;       // Exact pulse width in µs (20..500; sub-tick trim via ROM delay)
+const uint32_t interPhaseGapTicks = 40UL / EMS_TICK_US; // 4 ticks = 40 µs inter-phase ground clamp (35 µs when +5 µs trim)
 volatile uint32_t periodTicks = FES_PERIOD_TICKS; // 25 ms FES period; updated for 5-20 Hz neuromod mode
 
 void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
   portENTER_CRITICAL_ISR(&timerMux);
   static uint32_t tick = 0;
-  static uint16_t latchedWidth = 200 / EMS_TICK_US; // Latched at start of each cycle
+  static uint16_t latchedWholeTicks = 10;   // Whole 10 µs ticks per phase (2..50)
+  static uint16_t latchedExtraUs = 0;       // Sub-tick trim in µs (0 or 5 via mask-ROM delay)
 
-  // 1. 30 ms Hardware ISR Watchdog: if vControlTask (100 Hz) stalls for >= 6000 ticks,
+  // 1. 30 ms Hardware ISR Watchdog: if vControlTask (100 Hz) stalls for >= 3000 ticks,
   //    immediately cut stimulation in hardware even if FreeRTOS tasks are hung
   bool watchdogExpired = false;
   if (controlWatchdogTicks < WATCHDOG_TIMEOUT_TICKS) {
@@ -1022,22 +1024,29 @@ void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
   //    or continue an already-started cycle (tick > 0) so a pulse pair is NEVER cut mid-phase!
   else if (tick > 0 || emsBurstActive) {
     if (tick == 0) {
-      // Latch and hard-clamp pulse width once per biphasic cycle
-      latchedWidth = pulseWidthTicks;
-      if (latchedWidth > (uint16_t)(MAX_PULSE_CEILING / EMS_TICK_US)) latchedWidth = (uint16_t)(MAX_PULSE_CEILING / EMS_TICK_US);
-      if (latchedWidth < (uint16_t)(MIN_PULSE_US / EMS_TICK_US))      latchedWidth = (uint16_t)(MIN_PULSE_US / EMS_TICK_US);
+      // Latch and hard-clamp exact pulse width in µs once per biphasic cycle
+      uint16_t clampedUs = pulseWidthUs;
+      if (clampedUs > (uint16_t)MAX_PULSE_CEILING) clampedUs = (uint16_t)MAX_PULSE_CEILING;
+      if (clampedUs < (uint16_t)MIN_PULSE_US)      clampedUs = (uint16_t)MIN_PULSE_US;
+      latchedWholeTicks = (uint16_t)(clampedUs / EMS_TICK_US);
+      latchedExtraUs    = (uint16_t)(clampedUs % EMS_TICK_US);
       pulsePairActive = true;
     }
     tick++;
 
-    const uint32_t posEndTick   = 1 + latchedWidth;
+    const uint32_t posEndTick   = 1 + latchedWholeTicks;
     const uint32_t negStartTick = posEndTick + interPhaseGapTicks;
-    const uint32_t negEndTick   = negStartTick + latchedWidth;
+    const uint32_t negEndTick   = negStartTick + latchedWholeTicks;
 
     if (tick < posEndTick) {
       // Positive Phase: Leg A High-Side ON (Q4), Leg B Low-Side ON (Q7)
       REG_WRITE(GPIO_OUT_W1TC_REG, MASK_IN_B);
       REG_WRITE(GPIO_OUT_W1TS_REG, MASK_IN_A);
+    }
+    else if (tick == posEndTick) {
+      // Exact sub-tick end trim (symmetric with negative phase for charge balance)
+      if (latchedExtraUs > 0) esp_rom_delay_us(latchedExtraUs);
+      REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
     }
     else if (tick < negStartTick) {
       // Inter-phase gap: Clamp both outputs LOW (recharges C8 bootstrap cap)
@@ -1048,8 +1057,14 @@ void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
       REG_WRITE(GPIO_OUT_W1TC_REG, MASK_IN_A);
       REG_WRITE(GPIO_OUT_W1TS_REG, MASK_IN_B);
     }
+    else if (tick == negEndTick) {
+      // Exact sub-tick end trim + complete biphasic pair! Clamp both outputs LOW
+      if (latchedExtraUs > 0) esp_rom_delay_us(latchedExtraUs);
+      REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
+      pulsePairActive = false;
+    }
     else {
-      // Biphasic pair complete! Clamp both outputs LOW (recharges C10 & bleeds C12)
+      // Refractory period: keep both low-side FETs ON (recharges C10 & bleeds C12)
       REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
       pulsePairActive = false;
 
@@ -1883,17 +1898,14 @@ void vControlTask(void *pvParameters) {
 
     uint8_t neuroHzSnap = (uint8_t)constrain((int)neuroFreqHz, NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
     uint32_t nextPeriod = (modeSnap && patSnap != 4) ? jitteredPeriodTicks(neuroHzSnap) : FES_PERIOD_TICKS;
-    uint16_t pwTicks = (uint16_t)constrain(
-      (activePulseWidth + (int)(EMS_TICK_US / 2)) / (int)EMS_TICK_US,
-      MIN_PULSE_US / (int)EMS_TICK_US,
-      MAX_PULSE_CEILING / (int)EMS_TICK_US);
+    uint16_t clampedPulseUs = (uint16_t)constrain(activePulseWidth, MIN_PULSE_US, MAX_PULSE_CEILING);
     bool triggerActive = false;
     portENTER_CRITICAL(&timerMux);
     controlWatchdogTicks = 0;
     triggerActive = rawTrigger && !nvsSaveInProgress;
     emsBurstActive = triggerActive;
     periodTicks = nextPeriod;
-    pulseWidthTicks = pwTicks;
+    pulseWidthUs = clampedPulseUs;
     portEXIT_CRITICAL(&timerMux);
 
     // Poll optional ADS1015 on same single-owner Wire task with pulse alignment
@@ -1909,7 +1921,7 @@ void vControlTask(void *pvParameters) {
         pairActive = pulsePairActive;
         portEXIT_CRITICAL(&timerMux);
 
-        uint32_t pulseWindowTicks = (uint32_t)(2U * pwTicks) + interPhaseGapTicks + (400UL / EMS_TICK_US);
+        uint32_t pulseWindowTicks = (uint32_t)(2U * ((clampedPulseUs + 9U) / EMS_TICK_US)) + interPhaseGapTicks + (400UL / EMS_TICK_US);
         bool inPulseWin = pairActive || (tickSnap > 0 && tickSnap <= pulseWindowTicks);
         bool nearNextPulse = (tickSnap == 0) || (perSnap > tickSnap && (perSnap - tickSnap) <= (2000UL / EMS_TICK_US));
         if (!inPulseWin && nearNextPulse) {
@@ -2542,7 +2554,7 @@ void setup() {
   timerAttachInterrupt(emsTimer, &onEmsTimer);
   timerAlarm(emsTimer, 1, true, 0);
 #else
-  emsTimer = timerBegin(0, 400, true); // 80 MHz / 400 = 200 kHz (5 µs tick)
+  emsTimer = timerBegin(0, 800, true); // 80 MHz / 800 = 100 kHz (10 µs tick)
   timerAttachInterrupt(emsTimer, &onEmsTimer, true);
   timerAlarmWrite(emsTimer, 1, true);
   timerAlarmEnable(emsTimer);
