@@ -329,11 +329,25 @@ const float CAL_FREQ_START_HZ = 4.0f;
 const float CAL_FREQ_STEP_HZ  = 0.25f;
 
 volatile uint8_t jitterEnabled = 0;             // 0=fixed interval, 1=uniform +/-35% jitter (>=25ms floor)
-volatile uint8_t adaptEnabled  = 0;             // 0=manual, 1=closed-loop intensity gating (0..100%)
+const uint8_t ADAPT_SCALE_MIN_PCT = 20;         // Never auto-zero below 20% (and always >= MIN_PULSE_US)
+volatile uint8_t adaptEnabled  = 0;             // 0=manual, 1=closed-loop intensity scaling (20%..100%)
 volatile uint16_t adaptIntervalSec = 60;        // 60..600 s update cadence
-volatile uint8_t adaptScalePct = 100;           // 0% (no stim) .. 100% (nerveMaxPulseUs[ch])
+volatile uint8_t adaptScalePct = 100;           // 20%..100% (floored at MIN_PULSE_US = 20 us; never auto-zeros)
+volatile bool adaptResetPending = false;        // Core 0 sets on mode/INT/RESUME; Core 1 clears accumulator
 volatile int nerveMaxPulseUs[3] = {100, 100, 100}; // Per-nerve ceilings: [0]=MED, [1]=RAD, [2]=ULN
 volatile bool nerveOverrideSet[3] = {false, false, false};
+
+static void resetAdaptScale() {
+  adaptScalePct = 100;
+  adaptResetPending = true;
+}
+
+static int applyAdaptScale(int chMaxUs) {
+  int clamped = constrain(chMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING);
+  if (!adaptEnabled) return clamped;
+  int scaled = (clamped * (int)adaptScalePct) / 100;
+  return constrain(scaled, MIN_PULSE_US, clamped);
+}
 
 // 10 s postural-hold Goertzel DFT calibration state (owned by vControlTask)
 volatile bool calActive = false;
@@ -552,6 +566,7 @@ void setNeuromodMode(uint8_t mode, bool reply) {
   mode = mode ? 1 : 0;
   if (neuromodMode != mode) {
     neuromodMode = mode;
+    resetAdaptScale();
     if (mode) {
       // Gentle 40 us start on every entry into NEURO/TPNS (titrate up via INT / INT_CH).
       // Preset recall follows MODE,* with INT & INT_CH in Packet 2.
@@ -603,6 +618,7 @@ void handleBleCommand(char *cmd) {
         bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE\"}");
       }
       if (validMode && tpnsPattern != prevPat) {
+        resetAdaptScale();
         markPendingSave();
       }
     } else if (!strncasecmp(tok, "MUX,", 4)) {
@@ -705,6 +721,7 @@ void handleBleCommand(char *cmd) {
             nerveMaxPulseUs[i] = us;
           }
         }
+        resetAdaptScale();
         markPendingSave();
         char resp[56];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"intensityUs\":%d}", us);
@@ -722,6 +739,7 @@ void handleBleCommand(char *cmd) {
       if (ch >= 0 && us >= MIN_PULSE_US && us <= MAX_PULSE_CEILING) {
         nerveMaxPulseUs[ch] = us;
         nerveOverrideSet[ch] = true;
+        resetAdaptScale();
         markPendingSave();
         char resp[72];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"ch\":%d,\"us\":%d}", ch + 1, us);
@@ -741,9 +759,9 @@ void handleBleCommand(char *cmd) {
       bleNotify(resp);
     } else if (!strncasecmp(tok, "ADAPT,", 6)) {
       char *arg = tok + 6;
-      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      { adaptEnabled = 1; adaptScalePct = 100; }
-      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) { adaptEnabled = 0; adaptScalePct = 100; }
-      else if (!strcasecmp(arg, "TOGGLE"))                      { adaptEnabled = adaptEnabled ? 0 : 1; adaptScalePct = 100; }
+      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      { adaptEnabled = 1; resetAdaptScale(); }
+      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) { adaptEnabled = 0; resetAdaptScale(); }
+      else if (!strcasecmp(arg, "TOGGLE"))                      { adaptEnabled = adaptEnabled ? 0 : 1; resetAdaptScale(); }
       else { bleNotify("{\"ok\":0,\"err\":\"ADAPT use 0|1|TOGGLE\"}"); continue; }
       markPendingSave();
       char resp[48];
@@ -1245,6 +1263,7 @@ bool resumeFromPauseOrSuspend(const char **errOut) {
     }
     userSuspended = false;
     userPaused = false;
+    resetAdaptScale();
     Serial.println("[PWR] Resumed from HV Suspend.");
     return true;
   }
@@ -1255,6 +1274,7 @@ bool resumeFromPauseOrSuspend(const char **errOut) {
     openLeadResetPending = true;
     Serial.println("[CTRL] Resumed from Soft Pause.");
   }
+  resetAdaptScale();
   return true;
 }
 
@@ -1762,14 +1782,22 @@ void vControlTask(void *pvParameters) {
       if (bandPwr > sessPeakPower) sessPeakPower = bandPwr;
       portEXIT_CRITICAL(&statsMux);
 
+      if (adaptResetPending) {
+        adaptResetPending = false;
+        adaptTickCnt = 0;
+        adaptPwrAccum = 0.0f;
+        adaptPwrCnt = 0;
+        adaptScalePct = 100;
+      }
+
       if (adaptEnabled) {
         adaptPwrAccum += bandPwr;
         adaptPwrCnt++;
         if (++adaptTickCnt >= (uint32_t)adaptIntervalSec * 100UL) {
           float rollPwr = (adaptPwrCnt > 0) ? (adaptPwrAccum / (float)adaptPwrCnt) : 0.0f;
           float ref = fmaxf((float)calBaselinePower, 0.50f);
-          if (rollPwr < 0.35f * ref && adaptScalePct > 0) {
-            adaptScalePct = (adaptScalePct >= 20) ? (adaptScalePct - 20) : 0; // Legal "0% = off"
+          if (rollPwr < 0.35f * ref && adaptScalePct > ADAPT_SCALE_MIN_PCT) {
+            adaptScalePct = (adaptScalePct >= (ADAPT_SCALE_MIN_PCT + 20)) ? (adaptScalePct - 20) : ADAPT_SCALE_MIN_PCT;
           } else if (rollPwr > 0.75f * ref && adaptScalePct < 100) {
             adaptScalePct = (adaptScalePct <= 80) ? (adaptScalePct + 20) : 100;
           }
@@ -1826,7 +1854,7 @@ void vControlTask(void *pvParameters) {
         } else {
           uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
           int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
-          int scaledChMaxUs = adaptEnabled ? ((chMaxUs * (int)adaptScalePct) / 100) : chMaxUs;
+          int scaledChMaxUs = applyAdaptScale(chMaxUs);
           bool inPhaseWin = inPrimaryHalf ? (fabsf(diff) <= WINDOW_RAD) : (fabsf(diffAlt) <= WINDOW_RAD);
           rawTrigger = inPhaseWin && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
           activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING) : 0;
@@ -1872,7 +1900,7 @@ void vControlTask(void *pvParameters) {
           uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
           chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
         }
-        int scaledChMaxUs = adaptEnabled ? ((chMaxUs * (int)adaptScalePct) / 100) : chMaxUs;
+        int scaledChMaxUs = applyAdaptScale(chMaxUs);
         rawTrigger = !switchedThisTick && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
         activePulseWidth = constrain(scaledChMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING);
       }
@@ -1888,7 +1916,7 @@ void vControlTask(void *pvParameters) {
         }
       }
       int chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, MAX_PULSE_CEILING);
-      int scaledChMaxUs = adaptEnabled ? ((chMaxUs * (int)adaptScalePct) / 100) : chMaxUs;
+      int scaledChMaxUs = applyAdaptScale(chMaxUs);
       rawTrigger = !switchedThisTick && !suppressed && !inStandby && isLocked && !muxSwitchingGuard && (fabsf(diff) <= WINDOW_RAD) && (scaledChMaxUs >= MIN_PULSE_US);
       if (rawTrigger) {
         float constrainedMag = constrain(tremorAmp, TREMOR_THRESHOLD, MAX_TREMOR_ACCEL);
@@ -2088,6 +2116,7 @@ void vTelemetryTask(void *pvParameters) {
       }
 
       if (lastIntInc == HIGH && currIntInc == LOW) {
+        resetAdaptScale();
         int nextMax = stepPulseWidthUp(max_pulse_us);
         if (nextMax != max_pulse_us) {
           max_pulse_us = nextMax;
@@ -2101,6 +2130,7 @@ void vTelemetryTask(void *pvParameters) {
         }
       }
       if (lastIntDec == HIGH && currIntDec == LOW) {
+        resetAdaptScale();
         int nextMax = stepPulseWidthDown(max_pulse_us);
         if (nextMax != max_pulse_us) {
           max_pulse_us = nextMax;

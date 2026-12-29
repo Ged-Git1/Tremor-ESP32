@@ -1988,10 +1988,10 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                 )
                 GuideEntryRow(
                     title = "Adapt (Closed-Loop Scaling)",
-                    badge = "0–100%",
+                    badge = "20–100% (≥20 µs)",
                     badgeBg = Color(0xFF134E4A),
                     badgeFg = Color(0xFF99F6E4),
-                    description = "Automatically scales stimulation intensity up or down based on measured tremor band power, never exceeding your configured per-channel ceilings."
+                    description = "Automatically scales stimulation intensity up or down based on measured tremor band power, floored at 20 µs (never auto-zeros) and capped at your configured ceilings. Resets to 100% on mode switch, Resume, or manual intensity change."
                 )
                 GuideEntryRow(
                     title = "Per-Nerve Comfort Ceilings",

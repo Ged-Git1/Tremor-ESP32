@@ -1270,9 +1270,9 @@
             <div class="guide-item">
               <div class="guide-head">
                 <span class="guide-name">Adapt (Closed-Loop Scaling)</span>
-                <span class="guide-badge">0–100%</span>
+                <span class="guide-badge">20–100% (≥ 20 µs)</span>
               </div>
-              <p class="guide-desc">Automatically scales stimulation intensity up or down based on measured tremor band power, never exceeding your configured per-channel ceilings.</p>
+              <p class="guide-desc">Automatically scales stimulation intensity up or down based on measured tremor band power (floored at <strong>20 µs</strong> so stimulation never silently shuts off, never exceeding your configured per-channel ceilings). Resets to <strong>100%</strong> on mode switch, Resume, or manual intensity adjustment.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">

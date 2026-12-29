@@ -1046,7 +1046,7 @@ private fun GuideScreen() {
             item {
                 GuideWearCard(
                     title = "Key Options",
-                    body = "• EMD (10–120 ms) & Phase: FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch.\n• Jitter (±35%): N/A in phase modes.\n• Adapt: Auto 0–100% scaling.\n• Cal 10s: FFT hold (output OFF)."
+                    body = "• EMD (10–120 ms) & Phase: FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch.\n• Jitter (±35%): N/A in phase modes.\n• Adapt: Auto 20–100% (≥20 µs floor; resets on INT/Resume/Mode).\n• Cal 10s: FFT hold (output OFF)."
                 )
             }
             item {
