@@ -2053,6 +2053,9 @@
           const nm = names[Number(obj.ch)] || '';
           if (nm) state.nerveUs[nm] = Number(obj.us);
         }
+        if (obj.medUs !== undefined) state.nerveUs.MED = Number(obj.medUs);
+        if (obj.radUs !== undefined) state.nerveUs.RAD = Number(obj.radUs);
+        if (obj.ulnUs !== undefined) state.nerveUs.ULN = Number(obj.ulnUs);
         if (obj.err) {
           state.lastError = String(obj.err);
           setFeedback(`Error: ${obj.err}`);
@@ -2437,8 +2440,11 @@
       handleIncomingLine(JSON.stringify({
         fw: 'V8.6.0-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
         emdMs: ds.emdMs, intensityUs: ds.intensityUs, neuroHz: ds.neuroHz,
-        phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat, dac: 1, adc: 1,
-        currMa: ds.currMa, targetHv: ds.targetHv, openLeadGuard: ds.openLeadGuard ? 1 : 0
+        phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat,
+        medUs: state.nerveUs.MED, radUs: state.nerveUs.RAD, ulnUs: state.nerveUs.ULN,
+        jitter: ds.jitter ? 1 : 0, adapt: ds.adapt ? 1 : 0,
+        dac: 1, adc: 1, currMa: ds.currMa, targetHv: ds.targetHv,
+        openLeadGuard: ds.openLeadGuard ? 1 : 0
       }));
     }
   }

@@ -1,66 +1,37 @@
 // ============================================================================
-// TREMOR ESP32 — FIRMWARE V8.2.1
+// TREMOR ESP32 — FIRMWARE V8.6.0-TPNS
 // ============================================================================
-// V8.2.1 = V8.2.0 + Always-On BLE Boot-Fault & Runtime-Fault Diagnostics:
-//   - If BMI270 init or 80V soft-start fails at boot, HV remains hardware-locked
-//     OFF while BLE still starts and pushes exact fault reason ("err":...) +
-//     live HV/battery telemetry to companion apps
-//   - BMI270 init auto-tries 0x68 then 0x69 and reports an I2C bus scan on failure
-//   - Runtime safety faults (USB lockout, HV OV/UV, watchdog) also push exact
-//     fault reason over BLE & GET JSON
+// V8.6.0-TPNS = V8.4/V8.5 + Rev D Compact / Rev E Hardware Drivers:
+//   - Auto-detects MCP4728 quad DAC (0x60) for programmable peak current
+//     (CURR,0.5-10.0 mA) and dynamic HV rail trim (HV,74-80 V)
+//   - Auto-detects ADS1015 12-bit ADC (0x48, AIN0=SENSE_TAP) for pulse-aligned
+//     open-lead contact detection (OPENLEAD,0|1|TOGGLE)
+//   - 3-channel PhotoMOS electrode mux (MED/RAD/ULN), TPNS 2-Ch / 3-Ch /
+//     tremor-phase-gated alternation (TPNS_PHASE, <=8 Hz)
+//   - 10 s postural-hold Goertzel FFT calibration (CAL), jitter (+/-35%,
+//     >=25 ms floor), closed-loop ADAPT scaling, session summary (GET_SUM),
+//     unique eFuse MAC suffix, and SHA-256 verified BLE OTA
 //
-// V8.2 = V8.1 + Battery & Charging State Telemetry (USB_DET + MAX17048 auto-detect):
-//   - Auto-detects optional MAX17048 I2C fuel gauge at 0x36 (zero extra library)
-//   - Reports battMv, battPct (-1 when no fuel gauge), and chgState
-//     (0=ON_BATTERY, 1=CHARGING, 2=FULL) in 17-field BLE CSV & GET JSON
-//   - Boot-time Safe Charge Mode keeps HV hardware-locked OFF while enabling
-//     read-only BLE telemetry so apps display live Charging/Full & Battery %
-//
-// V8.1 = V8 + BLE Pause (soft) and Suspend (full HV power-down) controls:
-//   - PAUSE[,0|1|TOGGLE]: gates stimulation off while keeping HV armed
-//   - SUSPEND[,0|1]: finishes in-flight pulse pair & powers down +12V/80V rails
-//   - RESUME: resumes from PAUSE or soft-starts/re-arms HV from SUSPEND
-//   - Telemetry CSV (14 fields) and GET JSON report paused & suspended state
-//
-// V8 = V7 + neuro-mode refinements (see docs/revision_history_and_audit.md):
-//   - EMD,<ms> BLE range-check bug fixed; thread-safe cmdMux command staging
-//   - NEURO intensity titratable via max_pulse_us, starting at recommended
-//     200 µs on every entry into NEURO mode
-//   - 2 s OFF grace window before first NEURO burst; consistent NEURO standby
-//   - Dual-EMD 2 s hold no longer shifts tau_emd; WriteNR + explicit MODE,TOGGLE
-//
-// V7 = V6 + dual operating modes + BLE command channel for future mobile app:
-//
-//  1. NEUROMODULATION MODE (Neupulse-style median-nerve entrainment):
-//       - Fixed 10 Hz biphasic pulse train (matches Houlgreave 2024
-//         bioRxiv 2024.05.21.593297: 10 Hz rhythmic median nerve stimulation,
-//         recommended 200 µs pulse width, titratable via INT / Intensity +/-
-//         because hardware current is fixed at 24 mA).
+//  1. NEUROMODULATION MODE (Neupulse-style 5-20 Hz entrainment):
+//       - Default 10 Hz biphasic pulse train, 40 µs gentle starting width
+//         (titratable 20..500 µs via INT / INT+ / INT-).
 //       - 1 s ON / 2 s OFF comfort duty cycle (starts in 2 s OFF grace window
 //         on boot or mode switch before the first burst).
-//       - Bypasses tremor-lock burst gating; SPLL keeps running purely as
-//         telemetry so therapy sessions can be validated against tremor band.
 //       - Toggle: hold BOTH EMD buttons (D2+D3) for 2 s, or BLE command.
 //
-//  2. BLE COMMAND CHANNEL (RX characteristic):
-//       Commands (semicolon-separated, no reply unless requested):
-//         PING            -> PONG
-//         MODE,FES        -> tremor counteraction mode (V6 behaviour)
-//         MODE,NEURO      -> neuromodulation mode (resets intensity to 200 µs)
-//         MODE,TOGGLE     -> flip mode
-//         PAUSE           -> soft pause (gates stimulation off; HV stays armed)
-//         PAUSE,0|1|TOGGLE-> explicit pause control
-//         SUSPEND         -> full HV suspend (powers down +12V & 80V rails)
-//         SUSPEND,0|1     -> explicit suspend / resume control
-//         RESUME          -> resume from PAUSE or SUSPEND (re-arms HV if needed)
-//         EMD,45          -> set EMD delay in ms (10..120)
-//         INT,350         -> set max pulse width in µs (100..500)
-//         GET             -> JSON status reply (see handleBleCommand)
-//         HELP            -> command list
-//       Telemetry CSV on TX characteristic (17 fields):
+//  2. BLE COMMAND CHANNEL (RX characteristic, semicolon-separated):
+//       MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; MUX,MED|RAD|ULN|OFF|AUTO
+//       PAUSE[,0|1|TOGGLE]; SUSPEND[,0|1]; RESUME; EMD,10-120; PHASE,0-359
+//       INT,20-500; INT_CH,MED|RAD|ULN,20-500; FREQ,5-20; JITTER,0|1|TOGGLE
+//       ADAPT,0|1|TOGGLE; ADAPT_SEC,60-600; CAL; CAL_ABORT; GET_SUM
+//       CURR,0.5-10.0; HV,74-80; OPENLEAD,0|1|TOGGLE; GET; HELP; PING
+//       OTA_BEGIN,<bytes>,<sha256>; OTA_END; OTA_ABORT
+//       Telemetry CSV on TX characteristic (28 fields):
 //         tremorAcc, trackedHz, locked, emdMs, intensityLimitUs, triggering,
 //         activePulseWidthUs, hvBusVolts, armed, fault, neuromodMode, standby,
-//         paused, suspended, battMv, battPct, chgState
+//         paused, suspended, battMv, battPct, chgState, sessionRemSec,
+//         gyroMag, bandPwr, domAxis, muxCh, jitterOn, adaptOn,
+//         dacPresent, adcPresent, senseTapMv, contactOk
 // ============================================================================
 
 #include <Wire.h>
@@ -96,8 +67,8 @@
 #define PIN_HV_SHDN       8     // D9  (GPIO 8)  - MAX1771 SHDN (HIGH = Off, LOW = Run)
 #define PIN_HV_SENSE      9     // D10 (GPIO 9 / ADC1_CH8) - 80V Divider Sense (ADC1 - avoids Wi-Fi ADC2 conflict)
 #define PIN_BOOST12_EN    10    // D16 (GPIO 10, edge half-hole) - TPS61040 12V Enable (Active-High; R20 100k to GND)
-#define BTN_INT_INC       38    // D11 (GPIO 38, edge half-hole) - Intensity +25us (Boot-safe)
-#define BTN_INT_DEC       39    // D12 (GPIO 39, edge half-hole) - Intensity -25us (Boot-safe)
+#define BTN_INT_INC       38    // D11 (GPIO 38, edge half-hole) - Intensity +10us (Boot-safe)
+#define BTN_INT_DEC       39    // D12 (GPIO 39, edge half-hole) - Intensity -10us (Boot-safe)
 #define PIN_USB_DET       40    // D13 (GPIO 40, edge half-hole) - USB 5V VBUS Sense (R32=100k, R33=150k)
 
 // TPNS PhotoMOS Electrode Mux Add-On (hardware/tpns_mux_addon/)
@@ -156,7 +127,8 @@ const uint16_t MODE_TOGGLE_HOLD_MS     = 2000;   // Hold both EMD buttons 2 s to
 
 volatile uint8_t neuroFreqHz = NEURO_FREQ_DEFAULT_HZ; // Adjustable 5-20 Hz in NEURO mode
 volatile uint8_t tpnsPattern = 0;                     // 0=Single MED, 2=Alt MED<->RAD, 3=Rotate MED->RAD->ULN, 4=Tremor-phase-gated MED(0)/RAD(180)
-volatile uint8_t muxChannel = 0;                      // 0=ALL_OFF, 1=MED, 2=RAD, 3=ULN
+volatile bool tpnsStepResetPending = false;           // Core 0 sets on MODE,TPNS2/TPNS3; Core 1 resets tpnsStep=0
+volatile uint8_t muxChannel = 0;                      // 0=ALL_OFF, 1=MED, 2=RAD, 3=ULN (owned by Core 1)
 volatile uint8_t muxManualOverride = 0;               // 0=Auto, 1=Manual bench MUX command active
 volatile uint8_t muxManualTarget = 0;                 // Manual target channel (0..3)
 volatile uint8_t muxSwitchingGuard = 0;               // 1 while break-before-make switching is in progress
@@ -282,9 +254,6 @@ struct {
   int intensityLimitUs;
   bool triggering;
   int activePulseWidthUs;
-  float hvBusVolts;
-  bool armed;
-  bool fault;
   uint8_t neuromodMode;
   bool standby;
   bool paused;
@@ -317,7 +286,8 @@ const float CURR_MAX_MA = 10.0f;
 const float HV_TRIM_MIN_V = 74.0f;
 const float HV_TRIM_MAX_V = 80.0f;
 const int   OPEN_LEAD_DELTA_MV = 25;
-const uint8_t OPEN_LEAD_STREAK_LIMIT = 15;
+const int   OPEN_LEAD_MIN_PULSE_US = 80;      // Avoid false open-lead trips at 40 us gentle-start widths
+const uint8_t OPEN_LEAD_STREAK_LIMIT = 8;     // Consecutive pulse-aligned misses before auto-pause
 
 volatile bool mcp4728Present        = false;
 volatile bool ads1015Present        = false;
@@ -354,13 +324,20 @@ volatile float calPeakHz = 6.0f;
 volatile float calBaselinePower = 0.8f;
 volatile float calSeedHzPending = 0.0f;         // >0 signals vControlTask to seed SPLL integrator
 
-// Session summary metrics (for GET_SUM JSON)
-volatile unsigned long sessActiveSec = 0;
-volatile float sessPowerSum = 0.0f;
-volatile unsigned long sessPowerSamples = 0;
-volatile float sessPeakPower = 0.0f;
-volatile uint16_t sessPauseCount = 0;
+// Session summary metrics (for GET_SUM JSON) — guarded by statsMux
+portMUX_TYPE statsMux = portMUX_INITIALIZER_UNLOCKED;
+unsigned long sessActiveSec = 0;
+float sessPowerSum = 0.0f;
+unsigned long sessPowerSamples = 0;
+float sessPeakPower = 0.0f;
+uint16_t sessPauseCount = 0;
 volatile float currentBandPower = 0.0f;
+
+static void incPauseCount() {
+  portENTER_CRITICAL(&statsMux);
+  sessPauseCount++;
+  portEXIT_CRITICAL(&statsMux);
+}
 
 // Light PRNG (xorshift32) for jittered inter-pulse intervals
 static uint32_t rngState = 0xA5A51234UL;
@@ -386,10 +363,25 @@ uint8_t tremorLevelFromPower(float avgPwr) {
   return 4;
 }
 
-// NVS-deferred save bookkeeping (written from the telemetry task and from
-// the BLE command handler, which also runs on the telemetry task)
-bool pendingSave = false;
+// NVS-deferred save bookkeeping — guarded by saveMux (written from Core 0 & Core 1)
+portMUX_TYPE saveMux = portMUX_INITIALIZER_UNLOCKED;
+volatile bool pendingSave = false;
 unsigned long lastSaveTime = 0;
+
+static void markPendingSave() {
+  portENTER_CRITICAL(&saveMux);
+  pendingSave = true;
+  lastSaveTime = millis();
+  portEXIT_CRITICAL(&saveMux);
+}
+
+static void syncAllNerveCeilings(int us, bool clearOverrides) {
+  int clamped = constrain(us, MIN_PULSE_US, MAX_PULSE_CEILING);
+  for (int i = 0; i < 3; i++) {
+    nerveMaxPulseUs[i] = clamped;
+    if (clearOverrides) nerveOverrideSet[i] = false;
+  }
+}
 
 // ============================================================================
 // OPERATING MODE & BLE COMMAND CHANNEL
@@ -500,20 +492,34 @@ class MyRxCallbacks : public BLECharacteristicCallbacks {
 };
 #endif
 
+// Explicit fixed IRAM section avoids GCC __COUNTER__ section mismatch warning
+void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer();
+
 // ============================================================================
 // MODE SWITCHING & BLE COMMAND HANDLING
 // ============================================================================
 void bleNotify(const char *msg) {
-  if (!deviceConnected) return;
+  if (!deviceConnected || !msg) return;
+  char buf[256];
+  size_t len = strlen(msg);
+  if (len == 0) return;
+  if (len >= sizeof(buf) - 1) len = sizeof(buf) - 2;
+  memcpy(buf, msg, len);
+  if (buf[len - 1] != '\n') {
+    buf[len++] = '\n';
+  }
+  buf[len] = '\0';
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(4, 0, 0)
-  bleTxChar.setValue((const uint8_t*)msg, strlen(msg));
+  bleTxChar.setValue((const uint8_t*)buf, len);
   bleTxChar.notify();
 #else
   if (pTxCharacteristic) {
-    pTxCharacteristic->setValue((uint8_t*)msg, strlen(msg));
+    pTxCharacteristic->setValue((uint8_t*)buf, len);
     pTxCharacteristic->notify();
   }
 #endif
+  // Brief pacing so chained ACKs / multi-part GET never overwrite the GATT TX buffer
+  vTaskDelay(pdMS_TO_TICKS(6));
 }
 
 // Forward declarations for power/suspend helpers (defined below ISR)
@@ -527,14 +533,14 @@ void setNeuromodMode(uint8_t mode, bool reply) {
   if (neuromodMode != mode) {
     neuromodMode = mode;
     if (mode) {
-      // Restart the neuro protocol from the paper-recommended 200 us starting
-      // width (Houlgreave 2024); titrate up/down via Intensity +/- or INT,<us>.
+      // Gentle 40 us start on every entry into NEURO/TPNS (titrate up via INT / INT_CH).
+      // Preset recall follows MODE,* with INT & INT_CH in Packet 2.
       max_pulse_us = NEURO_DEFAULT_PULSE_US;
+      syncAllNerveCeilings(NEURO_DEFAULT_PULSE_US, false);
     }
-    pendingSave = true;
-    lastSaveTime = millis();
+    markPendingSave();
     Serial.printf("[MODE] Switched to %s mode (intensity limit %d us).\n",
-                  mode ? "NEUROMODULATION (10 Hz)" : "FES TREMOR", max_pulse_us);
+                  mode ? "NEUROMODULATION" : "FES TREMOR", max_pulse_us);
   }
   if (reply) {
     char resp[88];
@@ -565,9 +571,9 @@ void handleBleCommand(char *cmd) {
       } else if (!strcasecmp(arg, "NEURO") || !strcasecmp(arg, "1") || !strcasecmp(arg, "TPNS1")) {
         tpnsPattern = 0; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS2") || !strcasecmp(arg, "2")) {
-        tpnsPattern = 2; muxManualOverride = 0; setNeuromodMode(1, true);
+        tpnsPattern = 2; muxManualOverride = 0; tpnsStepResetPending = true; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS3") || !strcasecmp(arg, "3")) {
-        tpnsPattern = 3; muxManualOverride = 0; setNeuromodMode(1, true);
+        tpnsPattern = 3; muxManualOverride = 0; tpnsStepResetPending = true; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS_PHASE") || !strcasecmp(arg, "4")) {
         tpnsPattern = 4; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TOGGLE")) {
@@ -577,16 +583,16 @@ void handleBleCommand(char *cmd) {
         bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE\"}");
       }
       if (validMode && tpnsPattern != prevPat) {
-        pendingSave = true;
-        lastSaveTime = millis();
+        markPendingSave();
       }
     } else if (!strncasecmp(tok, "MUX,", 4)) {
+      // Single-owner mux rule: Core 0 only sets target/override; Core 1 applies safely.
       char *arg = tok + 4;
       if (!strcasecmp(arg, "AUTO"))     { muxManualOverride = 0; bleNotify("{\"ok\":1,\"mux\":\"AUTO\"}"); }
-      else if (!strcasecmp(arg, "OFF")) { muxManualOverride = 1; muxManualTarget = 0; applyMuxChannelSafe(0); bleNotify("{\"ok\":1,\"mux\":\"OFF\"}"); }
-      else if (!strcasecmp(arg, "MED")) { muxManualOverride = 1; muxManualTarget = 1; applyMuxChannelSafe(1); bleNotify("{\"ok\":1,\"mux\":\"MED\"}"); }
-      else if (!strcasecmp(arg, "RAD")) { muxManualOverride = 1; muxManualTarget = 2; applyMuxChannelSafe(2); bleNotify("{\"ok\":1,\"mux\":\"RAD\"}"); }
-      else if (!strcasecmp(arg, "ULN")) { muxManualOverride = 1; muxManualTarget = 3; applyMuxChannelSafe(3); bleNotify("{\"ok\":1,\"mux\":\"ULN\"}"); }
+      else if (!strcasecmp(arg, "OFF")) { muxManualTarget = 0; muxManualOverride = 1; bleNotify("{\"ok\":1,\"mux\":\"OFF\"}"); }
+      else if (!strcasecmp(arg, "MED")) { muxManualTarget = 1; muxManualOverride = 1; bleNotify("{\"ok\":1,\"mux\":\"MED\"}"); }
+      else if (!strcasecmp(arg, "RAD")) { muxManualTarget = 2; muxManualOverride = 1; bleNotify("{\"ok\":1,\"mux\":\"RAD\"}"); }
+      else if (!strcasecmp(arg, "ULN")) { muxManualTarget = 3; muxManualOverride = 1; bleNotify("{\"ok\":1,\"mux\":\"ULN\"}"); }
       else                              { bleNotify("{\"ok\":0,\"err\":\"MUX use MED|RAD|ULN|OFF|AUTO\"}"); }
     } else if (!strcasecmp(tok, "PAUSE") || !strncasecmp(tok, "PAUSE,", 6)) {
       const char *arg = (tok[5] == ',') ? (tok + 6) : "1";
@@ -595,7 +601,7 @@ void handleBleCommand(char *cmd) {
           bleNotify("{\"ok\":1,\"state\":\"SUSPENDED\"}");
         } else {
           userPaused = true;
-          sessPauseCount++;
+          incPauseCount();
           Serial.println("[CTRL] Soft Pause enabled via BLE (HV rail remains armed).");
           bleNotify("{\"ok\":1,\"state\":\"PAUSED\"}");
         }
@@ -624,7 +630,7 @@ void handleBleCommand(char *cmd) {
           }
         } else {
           userPaused = true;
-          sessPauseCount++;
+          incPauseCount();
           Serial.println("[CTRL] Soft Pause enabled via BLE (HV rail remains armed).");
           bleNotify("{\"ok\":1,\"state\":\"PAUSED\"}");
         }
@@ -661,8 +667,10 @@ void handleBleCommand(char *cmd) {
       float ms = atof(tok + 4);
       if (ms >= TAU_MIN * 1000.0f - 0.01f && ms <= TAU_MAX * 1000.0f + 0.01f) {
         tau_emd = constrain(ms, TAU_MIN * 1000.0f, TAU_MAX * 1000.0f) / 1000.0f;
-        pendingSave = true; lastSaveTime = millis();
-        bleNotify("{\"ok\":1,\"emdMs\":\"saved-on-idle\"}");
+        markPendingSave();
+        char resp[56];
+        snprintf(resp, sizeof(resp), "{\"ok\":1,\"emdMs\":%.1f}", (float)(tau_emd * 1000.0f));
+        bleNotify(resp);
       } else {
         bleNotify("{\"ok\":0,\"err\":\"EMD range 10-120 ms\"}");
       }
@@ -670,12 +678,17 @@ void handleBleCommand(char *cmd) {
       int us = atoi(tok + 4);
       if (us >= MIN_PULSE_US && us <= MAX_PULSE_CEILING) {
         max_pulse_us = us;
-        // Backwards compatible: sync any nerve ceiling not individually overridden
+        // Keep single-channel MED ceiling & non-overridden TPNS channels synced
+        bool singleChMode = (!neuromodMode || tpnsPattern == 0);
         for (int i = 0; i < 3; i++) {
-          if (!nerveOverrideSet[i]) nerveMaxPulseUs[i] = us;
+          if (!nerveOverrideSet[i] || (singleChMode && i == 0)) {
+            nerveMaxPulseUs[i] = us;
+          }
         }
-        pendingSave = true; lastSaveTime = millis();
-        bleNotify("{\"ok\":1,\"intensityUs\":\"saved-on-idle\"}");
+        markPendingSave();
+        char resp[56];
+        snprintf(resp, sizeof(resp), "{\"ok\":1,\"intensityUs\":%d}", us);
+        bleNotify(resp);
       } else {
         bleNotify("{\"ok\":0,\"err\":\"INT range 20-500 us\"}");
       }
@@ -689,7 +702,7 @@ void handleBleCommand(char *cmd) {
       if (ch >= 0 && us >= MIN_PULSE_US && us <= MAX_PULSE_CEILING) {
         nerveMaxPulseUs[ch] = us;
         nerveOverrideSet[ch] = true;
-        pendingSave = true; lastSaveTime = millis();
+        markPendingSave();
         char resp[72];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"ch\":%d,\"us\":%d}", ch + 1, us);
         bleNotify(resp);
@@ -702,7 +715,7 @@ void handleBleCommand(char *cmd) {
       else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) jitterEnabled = 0;
       else if (!strcasecmp(arg, "TOGGLE"))                      jitterEnabled = jitterEnabled ? 0 : 1;
       else { bleNotify("{\"ok\":0,\"err\":\"JITTER use 0|1|TOGGLE\"}"); continue; }
-      pendingSave = true; lastSaveTime = millis();
+      markPendingSave();
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":1,\"jitter\":%d}", (int)jitterEnabled);
       bleNotify(resp);
@@ -712,7 +725,7 @@ void handleBleCommand(char *cmd) {
       else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) { adaptEnabled = 0; adaptScalePct = 100; }
       else if (!strcasecmp(arg, "TOGGLE"))                      { adaptEnabled = adaptEnabled ? 0 : 1; adaptScalePct = 100; }
       else { bleNotify("{\"ok\":0,\"err\":\"ADAPT use 0|1|TOGGLE\"}"); continue; }
-      pendingSave = true; lastSaveTime = millis();
+      markPendingSave();
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":1,\"adapt\":%d}", (int)adaptEnabled);
       bleNotify(resp);
@@ -720,7 +733,7 @@ void handleBleCommand(char *cmd) {
       int sec = atoi(tok + 10);
       if (sec >= 60 && sec <= 600) {
         adaptIntervalSec = (uint16_t)sec;
-        pendingSave = true; lastSaveTime = millis();
+        markPendingSave();
         char resp[56];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptSec\":%d}", sec);
         bleNotify(resp);
@@ -730,6 +743,8 @@ void handleBleCommand(char *cmd) {
     } else if (!strcasecmp(tok, "CAL")) {
       if (systemFault || !systemArmed) {
         bleNotify("{\"ok\":0,\"err\":\"CAL requires armed non-fault state\"}");
+      } else if (calActive) {
+        bleNotify("{\"ok\":0,\"err\":\"CAL already running\"}");
       } else {
         calSampleCount = 0;
         calActive = true;
@@ -740,13 +755,23 @@ void handleBleCommand(char *cmd) {
       calSampleCount = 0;
       bleNotify("{\"ok\":1,\"cal\":\"ABORTED\"}");
     } else if (!strcasecmp(tok, "GET_SUM")) {
-      float avgPwr = (sessPowerSamples > 0) ? (sessPowerSum / (float)sessPowerSamples) : 0.0f;
+      unsigned long actSecSnap, pwrSamplesSnap;
+      float pwrSumSnap, pwrPeakSnap;
+      uint16_t pausesSnap;
+      portENTER_CRITICAL(&statsMux);
+      actSecSnap = sessActiveSec;
+      pwrSumSnap = sessPowerSum;
+      pwrSamplesSnap = sessPowerSamples;
+      pwrPeakSnap = sessPeakPower;
+      pausesSnap = sessPauseCount;
+      portEXIT_CRITICAL(&statsMux);
+      float avgPwr = (pwrSamplesSnap > 0) ? (pwrSumSnap / (float)pwrSamplesSnap) : 0.0f;
       int lvl = (int)tremorLevelFromPower(avgPwr);
-      char resp[192];
+      char resp[180];
       snprintf(resp, sizeof(resp),
                "{\"sum\":1,\"deviceId\":\"%s\",\"activeSec\":%lu,\"avgPwr\":%.2f,\"peakPwr\":%.2f,\"pauses\":%u,\"level\":%d,\"calHz\":%.2f}",
-               deviceIdHex, (unsigned long)sessActiveSec, avgPwr, (float)sessPeakPower,
-               (unsigned)sessPauseCount, lvl, (float)calPeakHz);
+               deviceIdHex, actSecSnap, avgPwr, pwrPeakSnap,
+               (unsigned)pausesSnap, lvl, (float)calPeakHz);
       bleNotify(resp);
     } else if (!strncasecmp(tok, "OTA_BEGIN,", 10)) {
       char *p = tok + 10;
@@ -808,7 +833,7 @@ void handleBleCommand(char *cmd) {
       int hz = atoi(tok + 5);
       if (hz >= NEURO_FREQ_MIN_HZ && hz <= NEURO_FREQ_MAX_HZ) {
         neuroFreqHz = (uint8_t)hz;
-        pendingSave = true; lastSaveTime = millis();
+        markPendingSave();
         char resp[64];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"neuroHz\":%d}", (int)neuroFreqHz);
         bleNotify(resp);
@@ -821,7 +846,7 @@ void handleBleCommand(char *cmd) {
       long deg = strtol(arg, &endp, 10);
       if (endp != NULL && endp != arg && *endp == '\0' && deg >= 0L && deg <= 359L) {
         fesPhaseDeg = (uint16_t)deg;
-        pendingSave = true; lastSaveTime = millis();
+        markPendingSave();
         char resp[64];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"phaseDeg\":%u}", (unsigned)fesPhaseDeg);
         bleNotify(resp);
@@ -836,7 +861,7 @@ void handleBleCommand(char *cmd) {
         if (ma >= CURR_MIN_MA - 0.01f && ma <= CURR_MAX_MA + 0.01f) {
           targetCurrentMa = constrain(ma, CURR_MIN_MA, CURR_MAX_MA);
           dacDirty = true;
-          pendingSave = true; lastSaveTime = millis();
+          markPendingSave();
           char resp[72];
           snprintf(resp, sizeof(resp), "{\"ok\":1,\"currMa\":%.1f,\"dac\":1}", (float)targetCurrentMa);
           bleNotify(resp);
@@ -852,7 +877,7 @@ void handleBleCommand(char *cmd) {
         if (hv >= HV_TRIM_MIN_V - 0.01f && hv <= HV_TRIM_MAX_V + 0.01f) {
           targetHvVolts = constrain(hv, HV_TRIM_MIN_V, HV_TRIM_MAX_V);
           dacDirty = true;
-          pendingSave = true; lastSaveTime = millis();
+          markPendingSave();
           char resp[72];
           snprintf(resp, sizeof(resp), "{\"ok\":1,\"targetHv\":%.1f,\"dac\":1}", (float)targetHvVolts);
           bleNotify(resp);
@@ -868,12 +893,12 @@ void handleBleCommand(char *cmd) {
       else { bleNotify("{\"ok\":0,\"err\":\"OPENLEAD use 0|1|TOGGLE\"}"); continue; }
       openLeadResetPending = true;
       contactOk = true;
-      pendingSave = true; lastSaveTime = millis();
+      markPendingSave();
       char resp[64];
       snprintf(resp, sizeof(resp), "{\"ok\":1,\"openLeadGuard\":%d}", openLeadGuardEnabled ? 1 : 0);
       bleNotify(resp);
     } else if (!strcasecmp(tok, "GET")) {
-      // Full diagnostic snapshot for the future mobile app
+      // Split into 3 compact <175 B JSON lines (safe for macOS 185 B ATT MTU)
       float hz = 0.0f, amp = 0.0f, hv = currentHvVolts;
       int locked = 0, trig = 0, apw = 0;
       if (xSemaphoreTake(telemetryMutex, pdMS_TO_TICKS(5)) == pdTRUE) {
@@ -883,54 +908,50 @@ void handleBleCommand(char *cmd) {
         apw = telemetryData.triggering ? telemetryData.activePulseWidthUs : 0;
         xSemaphoreGive(telemetryMutex);
       }
-      char resp[640];
-      char errCopy[96];
-      getFaultReason(errCopy, sizeof(errCopy));
-      int bmv = currentBattMv;
-      int bpct = currentBattPct;
-      uint8_t chg = currentChgState;
-      int remSec = getSessionRemainingSec();
-      unsigned phaseSnap = (unsigned)(fesPhaseDeg % 360);
-      unsigned patSnap = (unsigned)tpnsPattern;
-      int dacSnap = mcp4728Present ? 1 : 0;
-      int adcSnap = ads1015Present ? 1 : 0;
-      float currSnap = targetCurrentMa;
-      float tgtHvSnap = targetHvVolts;
-      int senseSnap = senseTapMv;
-      int contSnap = contactOk ? 1 : 0;
-      int grdSnap = openLeadGuardEnabled ? 1 : 0;
-      if (systemFault && errCopy[0] != '\0') {
-        snprintf(resp, sizeof(resp),
-          "{\"fw\":\"%s\",\"deviceId\":\"%s\",\"mode\":\"%s\",\"emdMs\":%.1f,\"intensityUs\":%d,\"neuroHz\":%d,"
-          "\"phaseDeg\":%u,\"tpnsPat\":%u,\"dac\":%d,\"adc\":%d,\"currMa\":%.1f,\"targetHv\":%.1f,"
-          "\"senseMv\":%d,\"contactOk\":%d,\"openLeadGuard\":%d,"
-          "\"hz\":%.2f,\"amp\":%.2f,\"locked\":%d,\"trig\":%d,\"pulseUs\":%d,"
-          "\"hv\":%.1f,\"armed\":%d,\"fault\":%d,\"standby\":%d,\"paused\":%d,\"suspended\":%d,"
-          "\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d,\"err\":\"%s\"}",
-          FIRMWARE_VERSION, deviceIdHex, neuromodMode ? "NEURO" : "FES",
-          tau_emd * 1000.0f, max_pulse_us, (int)neuroFreqHz, phaseSnap, patSnap,
-          dacSnap, adcSnap, currSnap, tgtHvSnap, senseSnap, contSnap, grdSnap,
-          hz, amp, locked, trig, apw,
-          hv, systemArmed ? 1 : 0, systemFault ? 1 : 0, systemStandby ? 1 : 0,
-          userPaused ? 1 : 0, userSuspended ? 1 : 0, bmv, bpct, (int)chg, remSec, errCopy);
-      } else {
-        snprintf(resp, sizeof(resp),
-          "{\"fw\":\"%s\",\"deviceId\":\"%s\",\"mode\":\"%s\",\"emdMs\":%.1f,\"intensityUs\":%d,\"neuroHz\":%d,"
-          "\"phaseDeg\":%u,\"tpnsPat\":%u,\"dac\":%d,\"adc\":%d,\"currMa\":%.1f,\"targetHv\":%.1f,"
-          "\"senseMv\":%d,\"contactOk\":%d,\"openLeadGuard\":%d,"
-          "\"hz\":%.2f,\"amp\":%.2f,\"locked\":%d,\"trig\":%d,\"pulseUs\":%d,"
-          "\"hv\":%.1f,\"armed\":%d,\"fault\":%d,\"standby\":%d,\"paused\":%d,\"suspended\":%d,"
-          "\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d}",
-          FIRMWARE_VERSION, deviceIdHex, neuromodMode ? "NEURO" : "FES",
-          tau_emd * 1000.0f, max_pulse_us, (int)neuroFreqHz, phaseSnap, patSnap,
-          dacSnap, adcSnap, currSnap, tgtHvSnap, senseSnap, contSnap, grdSnap,
-          hz, amp, locked, trig, apw,
-          hv, systemArmed ? 1 : 0, systemFault ? 1 : 0, systemStandby ? 1 : 0,
-          userPaused ? 1 : 0, userSuspended ? 1 : 0, bmv, bpct, (int)chg, remSec);
-      }
+      char resp[224];
+      snprintf(resp, sizeof(resp),
+        "{\"fw\":\"%s\",\"deviceId\":\"%s\",\"mode\":\"%s\",\"tpnsPat\":%u,"
+        "\"emdMs\":%.1f,\"intensityUs\":%d,\"neuroHz\":%d,\"phaseDeg\":%u}",
+        FIRMWARE_VERSION, deviceIdHex, neuromodMode ? "NEURO" : "FES",
+        (unsigned)tpnsPattern, tau_emd * 1000.0f, max_pulse_us,
+        (int)neuroFreqHz, (unsigned)(fesPhaseDeg % 360));
       bleNotify(resp);
+
+      snprintf(resp, sizeof(resp),
+        "{\"medUs\":%d,\"radUs\":%d,\"ulnUs\":%d,\"jitter\":%d,\"adapt\":%d,"
+        "\"dac\":%d,\"adc\":%d,\"currMa\":%.1f,\"targetHv\":%.1f,"
+        "\"senseMv\":%d,\"contactOk\":%d,\"openLeadGuard\":%d}",
+        (int)nerveMaxPulseUs[0], (int)nerveMaxPulseUs[1], (int)nerveMaxPulseUs[2],
+        jitterEnabled ? 1 : 0, adaptEnabled ? 1 : 0,
+        mcp4728Present ? 1 : 0, ads1015Present ? 1 : 0,
+        (float)targetCurrentMa, (float)targetHvVolts,
+        (int)senseTapMv, contactOk ? 1 : 0, openLeadGuardEnabled ? 1 : 0);
+      bleNotify(resp);
+
+      snprintf(resp, sizeof(resp),
+        "{\"hz\":%.2f,\"amp\":%.2f,\"locked\":%d,\"trig\":%d,\"pulseUs\":%d,\"hv\":%.1f,"
+        "\"armed\":%d,\"fault\":%d,\"standby\":%d,\"paused\":%d,\"suspended\":%d}",
+        hz, amp, locked, trig, apw, hv,
+        systemArmed ? 1 : 0, systemFault ? 1 : 0, systemStandby ? 1 : 0,
+        userPaused ? 1 : 0, userSuspended ? 1 : 0);
+      bleNotify(resp);
+
+      snprintf(resp, sizeof(resp),
+        "{\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d}",
+        (int)currentBattMv, (int)currentBattPct, (int)currentChgState, getSessionRemainingSec());
+      bleNotify(resp);
+
+      if (systemFault) {
+        char errCopy[96];
+        getFaultReason(errCopy, sizeof(errCopy));
+        if (errCopy[0] != '\0') {
+          snprintf(resp, sizeof(resp), "{\"err\":\"%s\"}", errCopy);
+          bleNotify(resp);
+        }
+      }
     } else if (!strcasecmp(tok, "HELP")) {
-      bleNotify("CMD: MODE,FES|NEURO|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING");
+      bleNotify("CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; MUX,MED|RAD|ULN|OFF|AUTO; PAUSE; SUSPEND; RESUME; GET; PING");
+      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-500; FREQ,5-20; JITTER; ADAPT; CAL; GET_SUM; CURR; HV; OPENLEAD");
     } else {
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":0,\"err\":\"unknown cmd\"}");
@@ -947,20 +968,21 @@ portMUX_TYPE timerMux = portMUX_INITIALIZER_UNLOCKED;
 
 volatile bool emsBurstActive = false;
 volatile bool pulsePairActive = false;      // True while a biphasic pulse pair is actively in flight
+volatile uint16_t isrCurrentTick = 0;       // Current 10 us tick inside active period (for ADS1015 alignment)
 volatile uint16_t pulseWidthTicks = 20;     // (1 tick = 10 µs)
 const uint16_t interPhaseGapTicks = 4;      // 40 µs inter-phase ground clamp
 volatile uint16_t periodTicks = FES_PERIOD_TICKS; // 25 ms FES period; set to 100 ms (10 Hz) in neuromod mode
 
-void IRAM_ATTR onEmsTimer() {
+void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
   portENTER_CRITICAL_ISR(&timerMux);
   static uint16_t tick = 0;
-  static uint16_t latchedWidth = 20;        // Latched at start of each 25ms cycle
+  static uint16_t latchedWidth = 20;        // Latched at start of each cycle
 
   // 1. 30 ms Hardware ISR Watchdog: if vControlTask (100 Hz) stalls for >= 3000 ticks,
   //    immediately cut stimulation in hardware even if FreeRTOS tasks are hung
   bool watchdogExpired = false;
   if (controlWatchdogTicks < WATCHDOG_TIMEOUT_TICKS) {
-    controlWatchdogTicks++;
+    controlWatchdogTicks = controlWatchdogTicks + 1;
   } else {
     emsBurstActive = false;
     watchdogExpired = true;
@@ -984,6 +1006,7 @@ void IRAM_ATTR onEmsTimer() {
       // Latch and hard-clamp pulse width once per biphasic cycle
       latchedWidth = pulseWidthTicks;
       if (latchedWidth > MAX_PULSE_CEILING / 10) latchedWidth = MAX_PULSE_CEILING / 10;
+      if (latchedWidth < MIN_PULSE_US / 10)      latchedWidth = MIN_PULSE_US / 10;
       pulsePairActive = true;
     }
     tick++;
@@ -1021,6 +1044,7 @@ void IRAM_ATTR onEmsTimer() {
     tick = 0;
     pulsePairActive = false;
   }
+  isrCurrentTick = tick;
   portEXIT_CRITICAL_ISR(&timerMux);
 }
 
@@ -1158,7 +1182,8 @@ void enterHvSuspend() {
   digitalWrite(PIN_DRV_EN, LOW);
   digitalWrite(PIN_HV_SHDN, HIGH);
   digitalWrite(PIN_BOOST12_EN, LOW);
-  Serial.println("[PWR] Full HV Suspend active (80V & +12V rails OFF; BLE/IMU running).");
+  setMuxPinsAllOff();
+  Serial.println("[PWR] Full HV Suspend active (80V, +12V & PhotoMOS mux OFF; BLE/IMU running).");
 }
 
 bool resumeFromPauseOrSuspend(const char **errOut) {
@@ -1318,7 +1343,7 @@ void initAds1015() {
   }
 }
 
-void pollAds1015(bool triggering) {
+void pollAds1015(bool pulseAligned, int pulseUs) {
   if (!ads1015Present) return;
 
   static float senseIdleMv = 0.0f;
@@ -1340,23 +1365,22 @@ void pollAds1015(bool triggering) {
   int mv = (int)raw12 * 2; // PGA +/-4.096V -> 2 mV/LSB
   senseTapMv = mv;
 
-  if (!triggering) {
+  if (!pulseAligned) {
     if (!senseIdleInit) {
       senseIdleMv = (float)mv;
       senseIdleInit = true;
     } else {
       senseIdleMv += 0.05f * ((float)mv - senseIdleMv);
     }
-    openLeadStreak = 0;
     // Keep contactOk=false latched while paused by open-lead until user resumes
-  } else if (openLeadGuardEnabled) {
+  } else if (openLeadGuardEnabled && pulseUs >= OPEN_LEAD_MIN_PULSE_US) {
     int delta = abs(mv - (int)lroundf(senseIdleMv));
     if (delta < OPEN_LEAD_DELTA_MV) {
       if (openLeadStreak < OPEN_LEAD_STREAK_LIMIT) openLeadStreak++;
       if (openLeadStreak >= OPEN_LEAD_STREAK_LIMIT && contactOk) {
         contactOk = false;
         userPaused = true;
-        sessPauseCount++;
+        incPauseCount();
         openLeadNotifyPending = true;
         Serial.printf("[ADC] Open-lead detected (sense=%d mV, idle=%.0f mV). Soft Pause enabled.\n",
                       mv, senseIdleMv);
@@ -1527,8 +1551,7 @@ void vControlTask(void *pvParameters) {
         calBaselinePower = fmaxf(bestTfd, 0.25f);
         calSeedHzPending = bestHz;
         neuroFreqHz = (uint8_t)constrain((int)(bestHz + 0.5f), NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
-        pendingSave = true;
-        lastSaveTime = millis();
+        markPendingSave();
         calActive = false;
         calDoneNotifyPending = true;
         Serial.printf("[CAL] Peak=%.2f Hz, TFD=%.2f, neuroHz=%d\n", bestHz, bestTfd, (int)neuroFreqHz);
@@ -1614,11 +1637,14 @@ void vControlTask(void *pvParameters) {
     // Manual pause/suspend freezes sessionRemainingMs. It only resets to 15:00
     // when resumed AFTER reaching 0.
     bool suppressed = (!systemArmed || systemFault || userPaused || userSuspended);
-    if (suppressed) {
+    bool timerHold = suppressed || calActive;
+    if (timerHold) {
       sessionTickRunning = false;
-      inStandby = true;
-      lockConfirmCount = 0;
-      unlockReturnCount = 0;
+      if (suppressed) {
+        inStandby = true;
+        lockConfirmCount = 0;
+        unlockReturnCount = 0;
+      }
     } else {
       unsigned long nowMs = millis();
       if (!sessionTickRunning) {
@@ -1692,6 +1718,7 @@ void vControlTask(void *pvParameters) {
     static float adaptPwrAccum = 0.0f;
     static uint32_t adaptPwrCnt = 0;
     if (!suppressed && !calActive) {
+      portENTER_CRITICAL(&statsMux);
       if (++secSampleCnt >= 100) {
         secSampleCnt = 0;
         sessActiveSec++;
@@ -1699,6 +1726,7 @@ void vControlTask(void *pvParameters) {
       sessPowerSum += bandPwr;
       sessPowerSamples++;
       if (bandPwr > sessPeakPower) sessPeakPower = bandPwr;
+      portEXIT_CRITICAL(&statsMux);
 
       if (adaptEnabled) {
         adaptPwrAccum += bandPwr;
@@ -1725,11 +1753,22 @@ void vControlTask(void *pvParameters) {
 
     int activePulseWidth = MIN_PULSE_US;
     bool rawTrigger;
+    static uint8_t tpnsStep = 0;
+    if (tpnsStepResetPending) {
+      tpnsStepResetPending = false;
+      tpnsStep = 0;
+    }
+
+    // Apply manual bench MUX override exclusively on Core 1 (when safe)
+    if (!systemFault && !userSuspended && muxManualOverride && muxChannel != muxManualTarget) {
+      applyMuxChannelSafe(muxManualTarget);
+    }
 
     if (calActive) {
-      // Gate stimulation strictly OFF during 10 s postural-hold FFT calibration
+      // Gate stimulation & mux strictly OFF during 10 s postural-hold FFT calibration
       rawTrigger = false;
       activePulseWidth = 0;
+      if (!muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
     } else if (modeSnap && patSnap == 4) {
       // ---- Tremor-phase-gated TPNS alternation: MED (phase) <-> RAD (phase + 180 deg) ----
       // Uses SPLL lock and enforces break-before-make PhotoMOS switching (never fires on
@@ -1739,7 +1778,7 @@ void vControlTask(void *pvParameters) {
       if (suppressed || inStandby || !isLocked) {
         rawTrigger = false;
         activePulseWidth = 0;
-        if (suppressed && !muxManualOverride) applyMuxChannelSafe(0);
+        if (suppressed && !muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
       } else if (currentHz > TPNS_PHASE_MAX_HZ) {
         rawTrigger = false;
         activePulseWidth = 0;
@@ -1763,11 +1802,10 @@ void vControlTask(void *pvParameters) {
       // ---- Neuromodulation / TPNS mode: 5-20 Hz train, optional 2/3-nerve mux ----
       // Cycles 1 s ON / 2 s OFF. In TPNS2/TPNS3 modes, advances the PhotoMOS relay
       // during the 2 s OFF gap using break-before-make switching.
-      static uint8_t tpnsStep = 0;
       if (suppressed) {
         neuroScheduleSample = NEURO_ON_SAMPLES;
         rawTrigger = false;
-        if (!muxManualOverride) applyMuxChannelSafe(0);
+        if (!muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
       } else {
         bool inOnWindow = (neuroScheduleSample < NEURO_ON_SAMPLES);
         uint8_t desiredCh = 1; // Default: Median nerve
@@ -1792,8 +1830,14 @@ void vControlTask(void *pvParameters) {
           neuroScheduleSample = 0;
           tpnsStep = (uint8_t)((tpnsStep + 1) % 6);
         }
-        uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
-        int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
+        // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS uses per-nerve ceiling
+        int chMaxUs;
+        if (patSnap == 0) {
+          chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, MAX_PULSE_CEILING);
+        } else {
+          uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
+          chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
+        }
         int scaledChMaxUs = adaptEnabled ? ((chMaxUs * (int)adaptScalePct) / 100) : chMaxUs;
         rawTrigger = !switchedThisTick && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
         activePulseWidth = constrain(scaledChMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING);
@@ -1809,8 +1853,7 @@ void vControlTask(void *pvParameters) {
           switchedThisTick = true;
         }
       }
-      uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
-      int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
+      int chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, MAX_PULSE_CEILING);
       int scaledChMaxUs = adaptEnabled ? ((chMaxUs * (int)adaptScalePct) / 100) : chMaxUs;
       rawTrigger = !switchedThisTick && !suppressed && !inStandby && isLocked && !muxSwitchingGuard && (fabsf(diff) <= WINDOW_RAD) && (scaledChMaxUs >= MIN_PULSE_US);
       if (rawTrigger) {
@@ -1821,23 +1864,52 @@ void vControlTask(void *pvParameters) {
 
     uint8_t neuroHzSnap = (uint8_t)constrain((int)neuroFreqHz, NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
     uint16_t nextPeriod = (modeSnap && patSnap != 4) ? jitteredPeriodTicks(neuroHzSnap) : FES_PERIOD_TICKS;
+    uint16_t pwTicks = (uint16_t)constrain((activePulseWidth + 5) / 10, MIN_PULSE_US / 10, MAX_PULSE_CEILING / 10);
     bool triggerActive = false;
     portENTER_CRITICAL(&timerMux);
     controlWatchdogTicks = 0;
     triggerActive = rawTrigger && !nvsSaveInProgress;
     emsBurstActive = triggerActive;
     periodTicks = nextPeriod;
-    pulseWidthTicks = activePulseWidth / 10;
+    pulseWidthTicks = pwTicks;
     portEXIT_CRITICAL(&timerMux);
 
-    // Poll optional ADS1015 on same single-owner Wire task (every tick during burst, 10 Hz idle)
+    // Poll optional ADS1015 on same single-owner Wire task with pulse alignment
+    // so inter-pulse idle reads never cause false open-lead pauses.
     if (ads1015Present) {
       if (triggerActive) {
         adcIdlePollCounter = 0;
-        pollAds1015(true);
+        uint16_t tickSnap, perSnap;
+        bool pairActive;
+        portENTER_CRITICAL(&timerMux);
+        tickSnap = isrCurrentTick;
+        perSnap = periodTicks;
+        pairActive = pulsePairActive;
+        portEXIT_CRITICAL(&timerMux);
+
+        uint16_t pulseWindowTicks = (uint16_t)(2 * pwTicks + interPhaseGapTicks + 40);
+        bool inPulseWin = pairActive || (tickSnap > 0 && tickSnap <= pulseWindowTicks);
+        bool nearNextPulse = (tickSnap == 0) || (perSnap > tickSnap && (perSnap - tickSnap) <= 200);
+        if (!inPulseWin && nearNextPulse) {
+          unsigned long waitUs = 0;
+          while (!pulsePairActive && waitUs < 2200) {
+            delayMicroseconds(50);
+            waitUs += 50;
+          }
+          if (pulsePairActive) {
+            delayMicroseconds((uint32_t)min(activePulseWidth, 300));
+            inPulseWin = true;
+          }
+          portENTER_CRITICAL(&timerMux);
+          controlWatchdogTicks = 0;
+          portEXIT_CRITICAL(&timerMux);
+        }
+        if (inPulseWin) {
+          pollAds1015(true, activePulseWidth);
+        }
       } else if (++adcIdlePollCounter >= 10) {
         adcIdlePollCounter = 0;
-        pollAds1015(false);
+        pollAds1015(false, 0);
       }
     }
 
@@ -1870,6 +1942,41 @@ void vControlTask(void *pvParameters) {
   }
 }
 
+// Shared BLE OTA binary chunk drain (runs on Core 0 task stack, never in NimBLE callback)
+static bool processOtaTick() {
+  if (!otaInProgress) return false;
+  bool hasChunk = false;
+  size_t chunkLenLocal = 0;
+  uint8_t localBuf[OTA_CHUNK_BUF_SIZE];
+  portENTER_CRITICAL(&otaMux);
+  if (otaChunkPending) {
+    chunkLenLocal = otaChunkLen;
+    memcpy(localBuf, otaChunkBuf, chunkLenLocal);
+    otaChunkPending = false;
+    hasChunk = true;
+  }
+  portEXIT_CRITICAL(&otaMux);
+  if (hasChunk) {
+    size_t written = Update.write(localBuf, chunkLenLocal);
+    if (written != chunkLenLocal) {
+      abortOtaClean();
+      bleNotify("{\"ota\":\"ERR\",\"err\":\"flash write failed\"}");
+      Serial.println("[OTA] Flash write failed — aborted.");
+    } else {
+      otaSha256.add(localBuf, chunkLenLocal);
+      otaReceivedBytes += (uint32_t)written;
+      char ack[64];
+      snprintf(ack, sizeof(ack), "{\"ota\":\"ACK\",\"rx\":%lu}", (unsigned long)otaReceivedBytes);
+      bleNotify(ack);
+    }
+  }
+  if (!deviceConnected) {
+    abortOtaClean();
+    Serial.println("[OTA] BLE disconnected mid-update — aborted safely.");
+  }
+  return true;
+}
+
 // ============================================================================
 // CORE 0 (PRIORITY 1): TELEMETRY, NVS FLASH LOCK & UI TASK
 // ============================================================================
@@ -1899,37 +2006,7 @@ void vTelemetryTask(void *pvParameters) {
       handleBleCommand(cmd);
     }
 
-    // ---- BLE OTA binary chunk drain (runs on Core 0 task stack, never in NimBLE callback) ----
-    if (otaInProgress) {
-      bool hasChunk = false;
-      size_t chunkLenLocal = 0;
-      uint8_t localBuf[OTA_CHUNK_BUF_SIZE];
-      portENTER_CRITICAL(&otaMux);
-      if (otaChunkPending) {
-        chunkLenLocal = otaChunkLen;
-        memcpy(localBuf, otaChunkBuf, chunkLenLocal);
-        otaChunkPending = false;
-        hasChunk = true;
-      }
-      portEXIT_CRITICAL(&otaMux);
-      if (hasChunk) {
-        size_t written = Update.write(localBuf, chunkLenLocal);
-        if (written != chunkLenLocal) {
-          abortOtaClean();
-          bleNotify("{\"ota\":\"ERR\",\"err\":\"flash write failed\"}");
-          Serial.println("[OTA] Flash write failed — aborted.");
-        } else {
-          otaSha256.add(localBuf, chunkLenLocal);
-          otaReceivedBytes += (uint32_t)written;
-          char ack[64];
-          snprintf(ack, sizeof(ack), "{\"ota\":\"ACK\",\"rx\":%lu}", (unsigned long)otaReceivedBytes);
-          bleNotify(ack);
-        }
-      }
-      if (!deviceConnected) {
-        abortOtaClean();
-        Serial.println("[OTA] BLE disconnected mid-update — aborted safely.");
-      }
+    if (processOtaTick()) {
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
     }
@@ -1947,6 +2024,8 @@ void vTelemetryTask(void *pvParameters) {
         if (bothEmdDownSince == 0) bothEmdDownSince = now;
         if (!modeToggleLatched && now - bothEmdDownSince >= MODE_TOGGLE_HOLD_MS) {
           modeToggleLatched = true;
+          tpnsPattern = 0;
+          muxManualOverride = 0;
           setNeuromodMode(neuromodMode ? 0 : 1, false);
         }
       } else {
@@ -1954,19 +2033,19 @@ void vTelemetryTask(void *pvParameters) {
         modeToggleLatched = false;
         if (!emdDualActive) {
           // Single-button adjustment fires cleanly on release:
-          // FES mode -> EMD delay (+/-5 ms), NEURO mode -> frequency (+/-1 Hz, 5-20 Hz)
+          // FES / TPNS_PHASE -> EMD delay (+/-5 ms), NEURO / TPNS 2-3 Ch -> frequency (+/-1 Hz, 5-20 Hz)
           if (lastEmdInc == LOW && currEmdInc == HIGH) {
-            if (neuromodMode) {
-              if (neuroFreqHz < NEURO_FREQ_MAX_HZ) { neuroFreqHz++; pendingSave = true; lastSaveTime = now; }
+            if (neuromodMode && tpnsPattern != 4) {
+              if (neuroFreqHz < NEURO_FREQ_MAX_HZ) { neuroFreqHz = (uint8_t)(neuroFreqHz + 1); markPendingSave(); }
             } else {
-              if (tau_emd + TAU_STEP <= TAU_MAX + 0.0001f) { tau_emd += TAU_STEP; pendingSave = true; lastSaveTime = now; }
+              if (tau_emd + TAU_STEP <= TAU_MAX + 0.0001f) { tau_emd += TAU_STEP; markPendingSave(); }
             }
           }
           if (lastEmdDec == LOW && currEmdDec == HIGH) {
-            if (neuromodMode) {
-              if (neuroFreqHz > NEURO_FREQ_MIN_HZ) { neuroFreqHz--; pendingSave = true; lastSaveTime = now; }
+            if (neuromodMode && tpnsPattern != 4) {
+              if (neuroFreqHz > NEURO_FREQ_MIN_HZ) { neuroFreqHz = (uint8_t)(neuroFreqHz - 1); markPendingSave(); }
             } else {
-              if (tau_emd - TAU_STEP >= TAU_MIN - 0.0001f) { tau_emd -= TAU_STEP; pendingSave = true; lastSaveTime = now; }
+              if (tau_emd - TAU_STEP >= TAU_MIN - 0.0001f) { tau_emd -= TAU_STEP; markPendingSave(); }
             }
           }
         } else if (currEmdInc == HIGH && currEmdDec == HIGH) {
@@ -1975,10 +2054,28 @@ void vTelemetryTask(void *pvParameters) {
       }
 
       if (lastIntInc == HIGH && currIntInc == LOW) {
-        if (max_pulse_us + INTENSITY_STEP <= MAX_PULSE_CEILING) { max_pulse_us += INTENSITY_STEP; pendingSave = true; lastSaveTime = now; }
+        if (max_pulse_us + INTENSITY_STEP <= MAX_PULSE_CEILING) {
+          max_pulse_us = max_pulse_us + INTENSITY_STEP;
+          bool singleCh = (!neuromodMode || tpnsPattern == 0);
+          for (int i = 0; i < 3; i++) {
+            if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
+              nerveMaxPulseUs[i] = constrain((int)nerveMaxPulseUs[i] + INTENSITY_STEP, MIN_PULSE_US, MAX_PULSE_CEILING);
+            }
+          }
+          markPendingSave();
+        }
       }
       if (lastIntDec == HIGH && currIntDec == LOW) {
-        if (max_pulse_us - INTENSITY_STEP >= MIN_PULSE_US) { max_pulse_us -= INTENSITY_STEP; pendingSave = true; lastSaveTime = now; }
+        if (max_pulse_us - INTENSITY_STEP >= MIN_PULSE_US) {
+          max_pulse_us = max_pulse_us - INTENSITY_STEP;
+          bool singleCh = (!neuromodMode || tpnsPattern == 0);
+          for (int i = 0; i < 3; i++) {
+            if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
+              nerveMaxPulseUs[i] = constrain((int)nerveMaxPulseUs[i] - INTENSITY_STEP, MIN_PULSE_US, MAX_PULSE_CEILING);
+            }
+          }
+          markPendingSave();
+        }
       }
 
       lastEmdInc = currEmdInc; lastEmdDec = currEmdDec;
@@ -1986,7 +2083,12 @@ void vTelemetryTask(void *pvParameters) {
       lastDebounceTime = now;
     }
 
-    if (pendingSave && (now - lastSaveTime > 1500)) {
+    bool shouldSave = false;
+    portENTER_CRITICAL(&saveMux);
+    shouldSave = pendingSave && (now - lastSaveTime > 1500);
+    portEXIT_CRITICAL(&saveMux);
+
+    if (shouldSave) {
       bool canSaveNow = false;
       portENTER_CRITICAL(&timerMux);
       if (!emsBurstActive && !pulsePairActive) {
@@ -2010,6 +2112,7 @@ void vTelemetryTask(void *pvParameters) {
         prefs.putInt("np2", nerveMaxPulseUs[2]);
         prefs.putUInt("fes_phase", fesPhaseDeg);
         prefs.putUInt("tpns_pat", tpnsPattern);
+        prefs.putFloat("cal_base", calBaselinePower);
         prefs.putFloat("curr_ma", targetCurrentMa);
         prefs.putFloat("tgt_hv", targetHvVolts);
         prefs.putUInt("open_grd", openLeadGuardEnabled ? 1 : 0);
@@ -2018,12 +2121,14 @@ void vTelemetryTask(void *pvParameters) {
         nvsSaveInProgress = false;
         portEXIT_CRITICAL(&timerMux);
 
-        pendingSave = false;
+        portENTER_CRITICAL(&saveMux);
+        if (now - lastSaveTime > 1500) pendingSave = false;
+        portEXIT_CRITICAL(&saveMux);
         Serial.println("[NVS] Settings saved safely with NVS lock.");
       }
     }
 
-    if (deviceConnected) {
+    if (deviceConnected && !hasCmd) {
       char txString[232];
       bool haveData = false;
       if (xSemaphoreTake(telemetryMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -2250,49 +2355,22 @@ void runLatchedFaultBleLoop(const char *reason, bool safetyTaskRunning) {
       handleBleCommand(cmd);
     }
 
-    // ---- BLE OTA binary chunk drain (runs on Core 0 task stack, never in NimBLE callback) ----
-    if (otaInProgress) {
-      bool hasChunk = false;
-      size_t chunkLenLocal = 0;
-      uint8_t localBuf[OTA_CHUNK_BUF_SIZE];
-      portENTER_CRITICAL(&otaMux);
-      if (otaChunkPending) {
-        chunkLenLocal = otaChunkLen;
-        memcpy(localBuf, otaChunkBuf, chunkLenLocal);
-        otaChunkPending = false;
-        hasChunk = true;
-      }
-      portEXIT_CRITICAL(&otaMux);
-      if (hasChunk) {
-        size_t written = Update.write(localBuf, chunkLenLocal);
-        if (written != chunkLenLocal) {
-          abortOtaClean();
-          bleNotify("{\"ota\":\"ERR\",\"err\":\"flash write failed\"}");
-          Serial.println("[OTA] Flash write failed — aborted.");
-        } else {
-          otaSha256.add(localBuf, chunkLenLocal);
-          otaReceivedBytes += (uint32_t)written;
-          char ack[64];
-          snprintf(ack, sizeof(ack), "{\"ota\":\"ACK\",\"rx\":%lu}", (unsigned long)otaReceivedBytes);
-          bleNotify(ack);
-        }
-      }
-      if (!deviceConnected) {
-        abortOtaClean();
-        Serial.println("[OTA] BLE disconnected mid-update — aborted safely.");
-      }
+    if (processOtaTick()) {
       vTaskDelay(pdMS_TO_TICKS(5));
       continue;
     }
 
-    if (deviceConnected) {
-      char txString[160];
+    if (deviceConnected && !hasCmd) {
+      char txString[200];
       float hvSnap = safetyTaskRunning ? (float)currentHvVolts : 0.0f;
       snprintf(txString, sizeof(txString),
-               "0.00,0.00,0,%.0f,%d,0,0,%.1f,0,1,%d,1,0,1,%d,%d,%d,%d\n",
+               "0.00,0.00,0,%.0f,%d,0,0,%.1f,0,1,%d,1,0,1,%d,%d,%d,%d,0.0,0.00,2,0,%d,%d,%d,%d,%d,%d\n",
                tau_emd * 1000.0f, (int)max_pulse_us, hvSnap, (int)neuromodMode,
                (int)currentBattMv, (int)currentBattPct, (int)currentChgState,
-               (int)(SESSION_LIMIT_MS / 1000UL));
+               (int)(SESSION_LIMIT_MS / 1000UL),
+               jitterEnabled ? 1 : 0, adaptEnabled ? 1 : 0,
+               mcp4728Present ? 1 : 0, ads1015Present ? 1 : 0,
+               (int)senseTapMv, contactOk ? 1 : 0);
       bleNotify(txString);
 
       // Push exact boot-fault reason on connect (after brief settle) & every 5 s
@@ -2356,6 +2434,8 @@ void setup() {
 
   Serial.begin(115200);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Wire.setClock(400000);
+  Wire.setTimeOut(10); // Strictly below 30 ms hardware watchdog
 
   pinMode(BTN_EMD_INC, INPUT_PULLUP);
   pinMode(BTN_EMD_DEC, INPUT_PULLUP);
@@ -2379,6 +2459,7 @@ void setup() {
   fesPhaseDeg = (uint16_t)(prefs.getUInt("fes_phase", 270) % 360);
   uint8_t loadedPat = (uint8_t)constrain((int)prefs.getUInt("tpns_pat", 0), 0, 4);
   tpnsPattern = (loadedPat == 1) ? 0 : loadedPat;
+  calBaselinePower = constrain(prefs.getFloat("cal_base", 0.8f), 0.25f, 10.0f);
   targetCurrentMa = constrain(prefs.getFloat("curr_ma", 8.0f), CURR_MIN_MA, CURR_MAX_MA);
   targetHvVolts = constrain(prefs.getFloat("tgt_hv", 80.0f), HV_TRIM_MIN_V, HV_TRIM_MAX_V);
   openLeadGuardEnabled = prefs.getUInt("open_grd", 1) ? true : false;
