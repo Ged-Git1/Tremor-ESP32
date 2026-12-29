@@ -713,6 +713,69 @@
   }
   .preset-actions > button { flex: 1; }
   .preset-actions > button.btn-clear-slot { flex: 0 0 auto; }
+
+  /* Guide Tab */
+  .guide-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .guide-item {
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid #1E293B;
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .guide-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .guide-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .guide-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(45, 212, 191, 0.14);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    color: var(--teal-bright);
+  }
+  .guide-badge.cyan {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #BAE6FD;
+  }
+  .guide-badge.amber {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #FDE68A;
+  }
+  .guide-badge.muted {
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.28);
+    color: #CBD5E1;
+  }
+  .guide-desc {
+    font-size: 12px;
+    line-height: 1.48;
+    color: var(--text-dim);
+    margin: 0;
+  }
+  .guide-desc strong { color: var(--text); }
+  .swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
 </style>
 </head>
 <body>
@@ -755,6 +818,7 @@
     <button class="tab-btn active" id="tabDashBtn" role="tab" aria-selected="true">Dashboard</button>
     <button class="tab-btn" id="tabPresetsBtn" role="tab" aria-selected="false">Presets (<span id="presetsCount">0</span>/5)</button>
     <button class="tab-btn" id="tabRecBtn" role="tab" aria-selected="false">Recordings &amp; Console (<span id="recCount">0</span>)</button>
+    <button class="tab-btn" id="tabGuideBtn" role="tab" aria-selected="false">Guide</button>
   </nav>
 
   <!-- ==================== DASHBOARD TAB ==================== -->
@@ -1106,6 +1170,204 @@
           <button type="submit" class="btn-primary" id="cmdSendBtn" disabled>Send</button>
         </form>
       </div>
+    </div>
+  </section>
+
+  <!-- ==================== GUIDE TAB ==================== -->
+  <section id="tabGuide" class="hidden">
+    <div class="grid grid-2col">
+
+      <!-- LEFT COLUMN -->
+      <div class="col-stack">
+        <section class="card stack-sm">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">Therapy Modes</h2>
+            <span class="card-meta teal">FES | NEURO | TPNS</span>
+          </div>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">FES — Functional Electrical Stimulation</span>
+                <span class="guide-badge cyan">1-Ch MED</span>
+              </div>
+              <p class="guide-desc">Tremor-phase-locked stimulation on the Median nerve. Uses the SPLL tracker to fire in sync with your tremor cycle to counteract motion. Uses <strong>EMD Delay</strong> and <strong>Phase Offset</strong>; Frequency and Jitter do not apply.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">NEURO — Rhythmic Neuromodulation</span>
+                <span class="guide-badge amber">1-Ch MED</span>
+              </div>
+              <p class="guide-desc">Neupulse-style single-channel median-nerve entrainment. Fires a steady <strong>5–20 Hz</strong> train (default 10 Hz) on a <strong>1 s ON / 2 s OFF</strong> duty cycle with optional Jitter. EMD Delay and Phase Offset are hidden.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">TPNS — Multi-Channel Array</span>
+                <span class="guide-badge">2–3 Ch Mux</span>
+              </div>
+              <p class="guide-desc">Uses the PhotoMOS mux board to distribute stimulation across wrist nerves (shown only on TPNS-capable firmware). Remembers your last chosen sub-pattern when switching back from FES or NEURO:</p>
+              <p class="guide-desc" style="margin-top:6px;">
+                • <strong>2-Ch MED↔RAD:</strong> Alternates Median and Radial nerves each 3 s burst cycle (Frequency + Jitter).<br>
+                • <strong>3-Ch Rotate:</strong> Cycles Median → Radial → Ulnar each 3 s burst cycle (enables ULN ceiling).<br>
+                • <strong>Phase Alt:</strong> Tremor-phase-gated alternation between Median (phase) and Radial (phase + 180°), gated off above <strong>8 Hz</strong>. Uses EMD Delay and Phase Offset; Jitter is N/A.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card stack-sm">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">Stimulation &amp; Timing Options</h2>
+            <span class="card-meta">Auto-gated by mode</span>
+          </div>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Max Pulse Width (Intensity)</span>
+                <span class="guide-badge muted">20–500 µs</span>
+              </div>
+              <p class="guide-desc">Global upper pulse-width limit. Always hard-clamped to <strong>≤ 500 µs</strong> in firmware. Entering NEURO/TPNS starts gently at <strong>40 µs</strong> so you can titrate upward comfortably.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">FES EMD Delay</span>
+                <span class="guide-badge cyan">10–120 ms</span>
+              </div>
+              <p class="guide-desc">Electromechanical delay compensation — advances trigger timing to account for muscle response lag. Active in <strong>FES</strong> and <strong>TPNS Phase Alt</strong>.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Phase Offset</span>
+                <span class="guide-badge cyan">0°–359°</span>
+              </div>
+              <p class="guide-desc">Base trigger phase angle relative to the tremor cycle (default <strong>270°</strong>). Quick presets at 0° / 90° / 180° / 270°. Active in <strong>FES</strong> and <strong>TPNS Phase Alt</strong>.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Neuromodulation Frequency</span>
+                <span class="guide-badge amber">5–20 Hz</span>
+              </div>
+              <p class="guide-desc">Pulse repetition rate during the 1 s ON burst (default <strong>10 Hz</strong>). Active in <strong>NEURO</strong>, <strong>TPNS 2-Ch</strong>, and <strong>TPNS 3-Ch</strong>.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col-stack">
+        <section class="card stack-sm">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">TPNS, Adaptive &amp; Diagnostic Options</h2>
+            <span class="card-meta teal">V8.4+ / TPNS</span>
+          </div>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Jitter</span>
+                <span class="guide-badge amber">±35% interval</span>
+              </div>
+              <p class="guide-desc">Randomizes inter-pulse spacing (always obeying the <strong>≥ 25 ms / 40 Hz max</strong> safety floor) to reduce nerve habituation. Disabled (<strong>N/A</strong>) in phase-locked modes (<strong>FES</strong> and <strong>Phase Alt</strong>).</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Adapt (Closed-Loop Scaling)</span>
+                <span class="guide-badge">0–100%</span>
+              </div>
+              <p class="guide-desc">Automatically scales stimulation intensity up or down based on measured tremor band power, never exceeding your configured per-channel ceilings.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Per-Nerve Comfort Ceilings</span>
+                <span class="guide-badge muted">MED / RAD / ULN</span>
+              </div>
+              <p class="guide-desc">Independent pulse-width limits (20–500 µs) for each nerve channel in TPNS mode. <strong>Ulnar (ULN)</strong> is enabled only in <strong>3-Ch Rotate</strong> (or when manual bench MUX is set to ULN).</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Calibrate (10s FFT) &amp; Summary</span>
+                <span class="guide-badge cyan">Diagnostics</span>
+              </div>
+              <p class="guide-desc"><strong>Calibrate</strong> pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the SPLL. <strong>Summary</strong> saves session stats (level 0–4, active seconds, average/peak power) to Daily Trends.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Manual Bench MUX Override</span>
+                <span class="guide-badge muted">Bench Test</span>
+              </div>
+              <p class="guide-desc">Forces a fixed PhotoMOS relay channel (<strong>MED / RAD / ULN / OFF</strong>) for bench verification. Keep on <strong>AUTO</strong> during normal therapy.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card stack-sm">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">Rev D Compact / Rev E Hardware</h2>
+            <span class="card-meta cyan">Auto-detected</span>
+          </div>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Peak Current Limit (MCP4728 DAC A)</span>
+                <span class="guide-badge cyan">0.5–10.0 mA</span>
+              </div>
+              <p class="guide-desc">Sets the programmable constant-current ceiling electronically. Shown automatically when the MCP4728 quad DAC is detected on I2C.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Dynamic HV Rail Trim (MCP4728 DAC B)</span>
+                <span class="guide-badge amber">74–80 V</span>
+              </div>
+              <p class="guide-desc">Trims the high-voltage boost rail between 74 V and 80 V for improved efficiency and comfort. Live bus voltage is displayed beside the target.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Open-Lead Contact Guard (ADS1015)</span>
+                <span class="guide-badge">Auto-pause</span>
+              </div>
+              <p class="guide-desc">Monitors the <code>SENSE_TAP</code> ADC node during pulses. When enabled, a disconnected/loose electrode pauses stimulation safely and raises an alert until you re-seat the pads and tap <strong>Resume</strong>.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card stack-sm">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">Graph Colors, Presets &amp; Safety</h2>
+            <span class="card-meta">Quick Reference</span>
+          </div>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Live Graph Color Legend</span>
+              </div>
+              <p class="guide-desc" style="display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center;">
+                <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#38BDF8;"></span>Tremor accel</span>
+                <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#F59E0B;"></span>MED pulse</span>
+                <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#EC4899;"></span>RAD pulse</span>
+                <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#22C55E;"></span>ULN pulse</span>
+              </p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">5-Slot Presets</span>
+                <span class="guide-badge muted">localStorage + JSON</span>
+              </div>
+              <p class="guide-desc">Save, rename, overwrite, clear, export, and import up to 5 complete configurations. Recall sends paced multi-packet updates so mode transitions never overwrite your saved intensity ceilings.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Safety &amp; Session Controls</span>
+                <span class="guide-badge muted">Hardware-enforced</span>
+              </div>
+              <p class="guide-desc">
+                • <strong>Pause:</strong> Stops pulses immediately while keeping the 80 V rail armed for instant resume.<br>
+                • <strong>Suspend HV:</strong> Powers down both the +12 V and 80 V rails while keeping BLE &amp; IMU active.<br>
+                • <strong>15-min Timer:</strong> Automatically pauses stimulation at <code>00:00</code> and opens the comfort rating prompt.<br>
+                • <strong>USB-C Lockout:</strong> Plugging in USB-C latches the high-voltage rails off for galvanic isolation.
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
     </div>
   </section>
 
@@ -2799,12 +3061,15 @@
     $('tabDashBtn').classList.toggle('active', which === 'dash');
     $('tabPresetsBtn').classList.toggle('active', which === 'presets');
     $('tabRecBtn').classList.toggle('active', which === 'rec');
+    $('tabGuideBtn').classList.toggle('active', which === 'guide');
     $('tabDashBtn').setAttribute('aria-selected', which === 'dash' ? 'true' : 'false');
     $('tabPresetsBtn').setAttribute('aria-selected', which === 'presets' ? 'true' : 'false');
     $('tabRecBtn').setAttribute('aria-selected', which === 'rec' ? 'true' : 'false');
+    $('tabGuideBtn').setAttribute('aria-selected', which === 'guide' ? 'true' : 'false');
     $('tabDash').classList.toggle('hidden', which !== 'dash');
     $('tabPresets').classList.toggle('hidden', which !== 'presets');
     $('tabRec').classList.toggle('hidden', which !== 'rec');
+    $('tabGuide').classList.toggle('hidden', which !== 'guide');
     if (which === 'dash') { drawLiveCanvas(); drawTrendCanvas(); }
     if (which === 'presets') { renderPresets(); }
   }
@@ -2812,6 +3077,7 @@
   $('tabDashBtn').onclick = () => selectTab('dash');
   $('tabPresetsBtn').onclick = () => selectTab('presets');
   $('tabRecBtn').onclick = () => selectTab('rec');
+  $('tabGuideBtn').onclick = () => selectTab('guide');
 
   // Presets Export / Import
   $('exportPresetsBtn').onclick = () => {

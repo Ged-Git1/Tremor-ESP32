@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -228,6 +229,12 @@ fun TremorPhoneApp(
                             )
                         }
                     )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.Info, contentDescription = "Guide") },
+                        label = { Text("Guide") }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -242,13 +249,16 @@ fun TremorPhoneApp(
                     state = state,
                     modifier = Modifier.padding(innerPadding)
                 )
-                else -> RecordingsTab(
+                2 -> RecordingsTab(
                     state = state,
                     modifier = Modifier.padding(innerPadding),
                     onStartRecording = onStartRecording,
                     onStopRecording = onStopRecording,
                     onShareRecording = onShareRecording,
                     onDeleteRecording = onDeleteRecording
+                )
+                else -> GuideTab(
+                    modifier = Modifier.padding(innerPadding)
                 )
             }
 
@@ -1876,5 +1886,269 @@ private fun RecordingItemCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GuideTab(modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            GuideSectionCard(title = "Therapy Modes", subtitle = "FES | NEURO | TPNS") {
+                GuideEntryRow(
+                    title = "FES — Functional Electrical Stimulation",
+                    badge = "1-Ch MED",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Tremor-phase-locked stimulation on the Median nerve. Uses the SPLL tracker to fire in sync with your tremor cycle to counteract motion. Uses EMD Delay and Phase Offset; Frequency and Jitter do not apply."
+                )
+                GuideEntryRow(
+                    title = "NEURO — Rhythmic Neuromodulation",
+                    badge = "1-Ch MED",
+                    badgeBg = Color(0xFF451A03),
+                    badgeFg = Color(0xFFFDE68A),
+                    description = "Neupulse-style single-channel median-nerve entrainment. Fires a steady 5–20 Hz train (default 10 Hz) on a 1 s ON / 2 s OFF duty cycle with optional Jitter. EMD Delay and Phase Offset are hidden."
+                )
+                GuideEntryRow(
+                    title = "TPNS — Multi-Channel Array",
+                    badge = "2–3 Ch Mux",
+                    badgeBg = Color(0xFF134E4A),
+                    badgeFg = Color(0xFF99F6E4),
+                    description = "Uses the PhotoMOS mux board across wrist nerves (shown on TPNS-capable firmware). Remembers your last sub-pattern when switching back:\n• 2-Ch MED↔RAD: Alternates Median and Radial each 3 s cycle (Frequency + Jitter).\n• 3-Ch Rotate: Cycles Median → Radial → Ulnar each 3 s cycle (enables ULN ceiling).\n• Phase Alt: Tremor-phase-gated MED (phase) / RAD (phase + 180°), gated off above 8 Hz. Uses EMD Delay and Phase Offset; Jitter is N/A."
+                )
+            }
+        }
+
+        item {
+            GuideSectionCard(title = "Stimulation & Timing Options", subtitle = "Auto-gated by mode") {
+                GuideEntryRow(
+                    title = "Max Pulse Width (Intensity)",
+                    badge = "20–500 µs",
+                    badgeBg = Color(0xFF1E293B),
+                    badgeFg = Color(0xFFCBD5E1),
+                    description = "Global upper pulse-width limit, hard-clamped to ≤ 500 µs in firmware. Entering NEURO/TPNS starts gently at 40 µs so you can titrate upward comfortably."
+                )
+                GuideEntryRow(
+                    title = "FES EMD Delay",
+                    badge = "10–120 ms",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Electromechanical delay compensation — advances trigger timing to account for muscle response lag. Active in FES and TPNS Phase Alt."
+                )
+                GuideEntryRow(
+                    title = "Phase Offset",
+                    badge = "0°–359°",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Base trigger phase angle relative to the tremor cycle (default 270°), with quick presets at 0° / 90° / 180° / 270°. Active in FES and TPNS Phase Alt."
+                )
+                GuideEntryRow(
+                    title = "Neuromodulation Frequency",
+                    badge = "5–20 Hz",
+                    badgeBg = Color(0xFF451A03),
+                    badgeFg = Color(0xFFFDE68A),
+                    description = "Pulse repetition rate during the 1 s ON burst (default 10 Hz). Active in NEURO, TPNS 2-Ch, and TPNS 3-Ch."
+                )
+            }
+        }
+
+        item {
+            GuideSectionCard(title = "TPNS & Adaptive Controls", subtitle = "V8.4+ / TPNS") {
+                GuideEntryRow(
+                    title = "Jitter",
+                    badge = "±35%",
+                    badgeBg = Color(0xFF451A03),
+                    badgeFg = Color(0xFFFDE68A),
+                    description = "Randomizes inter-pulse spacing (strict ≥ 25 ms / 40 Hz max floor) to reduce nerve habituation. Disabled (N/A) in phase-locked modes (FES and Phase Alt)."
+                )
+                GuideEntryRow(
+                    title = "Adapt (Closed-Loop Scaling)",
+                    badge = "0–100%",
+                    badgeBg = Color(0xFF134E4A),
+                    badgeFg = Color(0xFF99F6E4),
+                    description = "Automatically scales stimulation intensity up or down based on measured tremor band power, never exceeding your configured per-channel ceilings."
+                )
+                GuideEntryRow(
+                    title = "Per-Nerve Comfort Ceilings",
+                    badge = "MED/RAD/ULN",
+                    badgeBg = Color(0xFF1E293B),
+                    badgeFg = Color(0xFFCBD5E1),
+                    description = "Independent pulse-width ceilings (20–500 µs) per nerve channel in TPNS mode. Ulnar (ULN) is enabled only in 3-Ch Rotate."
+                )
+                GuideEntryRow(
+                    title = "Calibrate (10s FFT) & Summary",
+                    badge = "Diagnostics",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Calibrate pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the SPLL. Summary saves session metrics (level 0–4, active seconds, avg/peak power) to Daily Trends."
+                )
+            }
+        }
+
+        item {
+            GuideSectionCard(title = "Rev D/E Hardware Drivers", subtitle = "Auto-detected") {
+                GuideEntryRow(
+                    title = "Peak Current Limit (MCP4728 DAC A)",
+                    badge = "0.5–10.0 mA",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Sets the programmable constant-current ceiling electronically. Shown automatically when the MCP4728 quad DAC is detected on I2C."
+                )
+                GuideEntryRow(
+                    title = "Dynamic HV Rail Trim (MCP4728 DAC B)",
+                    badge = "74–80 V",
+                    badgeBg = Color(0xFF451A03),
+                    badgeFg = Color(0xFFFDE68A),
+                    description = "Trims the high-voltage boost rail between 74 V and 80 V for improved efficiency and comfort. Live bus voltage is displayed alongside the target."
+                )
+                GuideEntryRow(
+                    title = "Open-Lead Contact Guard (ADS1015)",
+                    badge = "Auto-pause",
+                    badgeBg = Color(0xFF134E4A),
+                    badgeFg = Color(0xFF99F6E4),
+                    description = "Monitors the SENSE_TAP ADC node during pulses. When enabled, a disconnected electrode safely pauses stimulation and raises an alert until you re-seat the pads and tap Resume."
+                )
+            }
+        }
+
+        item {
+            GuideSectionCard(title = "Graph Colors, Presets & Safety", subtitle = "Quick Reference") {
+                Surface(
+                    color = Color(0xFF0F172A),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "Live Graph Color Legend",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GuideSwatch(Color(0xFF38BDF8), "Tremor")
+                            GuideSwatch(Color(0xFFF59E0B), "MED")
+                            GuideSwatch(Color(0xFFEC4899), "RAD")
+                            GuideSwatch(Color(0xFF22C55E), "ULN")
+                        }
+                    }
+                }
+                GuideEntryRow(
+                    title = "5-Slot Presets",
+                    badge = "On-device",
+                    badgeBg = Color(0xFF1E293B),
+                    badgeFg = Color(0xFFCBD5E1),
+                    description = "Save, rename, overwrite, clear, and recall up to 5 complete configurations. Recall sends paced multi-packet updates so mode transitions never overwrite your saved intensity ceilings."
+                )
+                GuideEntryRow(
+                    title = "Safety & Session Controls",
+                    badge = "Hardware-enforced",
+                    badgeBg = Color(0xFF1E293B),
+                    badgeFg = Color(0xFFCBD5E1),
+                    description = "• Pause: Stops pulses while keeping the 80 V rail armed for instant resume.\n• Suspend HV: Powers down +12 V and 80 V rails while keeping BLE & IMU active.\n• 15-min Timer: Auto-pauses at 00:00 and prompts for a 1–5 comfort rating.\n• USB-C Lockout: Plugging in USB-C latches HV rails off for galvanic isolation."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideSectionCard(
+    title: String,
+    subtitle: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                Text(subtitle, color = Color(0xFF2DD4BF), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun GuideEntryRow(
+    title: String,
+    badge: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    description: String
+) {
+    Surface(
+        color = Color(0xFF0F172A),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                Surface(color = badgeBg, shape = RoundedCornerShape(999.dp)) {
+                    Text(
+                        badge,
+                        color = badgeFg,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                description,
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideSwatch(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(color)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = Color(0xFFCBD5E1), fontSize = 11.sp)
     }
 }

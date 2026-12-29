@@ -85,7 +85,7 @@ fun TremorWearApp(
     onDisconnectClick: () -> Unit
 ) {
     val state by TremorRepository.uiState.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 4 })
+    val pagerState = rememberPagerState(pageCount = { 5 })
 
     MaterialTheme {
         Box(
@@ -106,10 +106,11 @@ fun TremorWearApp(
                     1 -> GraphScreen(state = state)
                     2 -> TuningScreen(state = state)
                     3 -> PresetsScreen(state = state)
+                    4 -> GuideScreen()
                 }
             }
 
-            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets)
+            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -117,7 +118,7 @@ fun TremorWearApp(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(4) { idx ->
+                repeat(5) { idx ->
                     val selected = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
@@ -994,5 +995,108 @@ private fun StepperRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GuideScreen() {
+    val listState = rememberScalingLazyListState()
+
+    Scaffold(
+        timeText = { TimeText() },
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = 26.dp, bottom = 22.dp, start = 10.dp, end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Text(
+                    text = "Mode Guide",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Therapy Modes",
+                    body = "• FES: Phase-locked MED (EMD + Phase).\n• NEURO: 1-Ch MED 5–20 Hz, 1s ON / 2s OFF.\n• TPNS: 2–3 Ch mux (remembers last pattern)."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "TPNS Patterns",
+                    body = "• 2-Ch: MED ↔ RAD (Freq + Jitter).\n• 3-Ch: MED → RAD → ULN.\n• Phase Alt: MED/RAD ±180°, ≤8 Hz (EMD)."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Key Options",
+                    body = "• EMD (10–120 ms) & Phase: FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch.\n• Jitter (±35%): N/A in phase modes.\n• Adapt: Auto 0–100% scaling.\n• Cal 10s: FFT hold (output OFF)."
+                )
+            }
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ColorCardBg)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Graph Colors", color = Color(0xFF2DD4BF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            WearSwatch(Color(0xFF38BDF8), "IMU")
+                            WearSwatch(Color(0xFFF59E0B), "MED")
+                            WearSwatch(Color(0xFFEC4899), "RAD")
+                            WearSwatch(Color(0xFF22C55E), "ULN")
+                        }
+                    }
+                }
+            }
+            item {
+                GuideWearCard(
+                    title = "Safety",
+                    body = "• Pause: Stops pulses, 80V armed.\n• Suspend HV: 12V & 80V rails OFF.\n• 15m Timer: Auto-pauses at 00:00.\n• USB Lockout: Latches HV off."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideWearCard(title: String, body: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(ColorCardBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Color(0xFF2DD4BF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(body, color = Color(0xFFE2E8F0), fontSize = 10.sp, lineHeight = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun WearSwatch(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(label, color = Color(0xFFE2E8F0), fontSize = 9.sp)
     }
 }
