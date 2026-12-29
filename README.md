@@ -31,7 +31,8 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 │   └── esp32s3_v8_emulator/      # V8.2.0-EMU bench emulator (no HV hardware required)
 ├── apps/
 │   ├── android_phone/            # "Tremor Control" — Android phone app (Jetpack Compose)
-│   └── wearos_watch/             # "Tremor Watch" — Wear OS companion app
+│   ├── wearos_watch/             # "Tremor Watch" — Wear OS companion app
+│   └── web_tremor/               # "Tremor Control" — Zero-install Web Bluetooth (Windows & macOS)
 └── docs/
     ├── images/                   # Illustrated FES & Neuromodulation electrode placement diagrams
     ├── developments.md           # Research-derived roadmap & implementation status
@@ -95,6 +96,7 @@ Both apps share a custom slate-navy & teal **tremor-wave → biphasic-pulse** ad
 | :--- | :--- | :--- |
 | [`apps/android_phone/`](apps/android_phone/) | **Tremor Control** (Android Phone) | Live tremor & pulse graph, `32.sp` held **15-minute session countdown**, Pause / Suspend HV / Resume / Mode toggle, `20–500 µs` intensity & EMD/`5–20 Hz` Frequency sliders, **TPNS 2/3-Ch & Phase Alt**, **Phase Offset (`0–359°`)**, **Jitter / Adapt / 10s FFT Cal / Per-Nerve Ceilings**, **SHA-256 BLE OTA**, auto-shown **Rev D/E `MCP4728`/`ADS1015` controls**, **Daily Trends (`0–4` scale) + `1–5` comfort rating**, and **30-column local CSV export** (`tremor_<deviceId>_<timestamp>.csv`). |
 | [`apps/wearos_watch/`](apps/wearos_watch/) | **Tremor Watch** (Wear OS) | Wrist-ready live graph, compact `MM:SS` session countdown, Pause / Suspend HV / Resume / Mode controls, `20–500 µs` intensity stepper, **EMD / `5–20 Hz` Frequency stepper**, Jitter & 10s Calibrate chips, unique `deviceId` tracking, and battery/charging readout. |
+| [`apps/web_tremor/`](apps/web_tremor/) | **Tremor Control** (Windows & macOS Web Bluetooth) | Zero-install single-page HTML/JS app for **Chrome, Edge, and Brave** (offline via `serve.py` or HTTPS via GitHub Pages). Full parity with the Android Phone app: 20 Hz graph, 15-min timer, TPNS/Phase Alt, Rev D/E `MCP4728`/`ADS1015` controls, `0–4` Daily Trends + `1–5` comfort rating, 30-column CSV export, **180 B-chunk SHA-256 BLE OTA**, live TX/RX console, and Demo Mode. |
 
 ### Build (Gradle)
 ```powershell

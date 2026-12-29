@@ -1,0 +1,2441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tremor Control — Web Bluetooth</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B1120'/%3E%3Crect x='3' y='3' width='58' height='58' rx='12' fill='none' stroke='%232DD4BF' stroke-width='2.5'/%3E%3Cpath d='M6 34 C11 16, 16 50, 21 20 C24 38, 27 32, 31 32 L35 32 L35 16 L43 16 L43 32 L46 32 L46 48 L54 48 L54 32 L58 32' fill='none' stroke='%2338BDF8' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0B1120;
+    --bg-deep: #090E1A;
+    --bg-inset: #0F172A;
+    --card: #162033;
+    --card-border: #1E293B;
+    --btn: #1E293B;
+    --btn-hover: #283548;
+    --btn-muted: #334155;
+    --text: #F8FAFC;
+    --text-sec: #CBD5E1;
+    --text-dim: #94A3B8;
+    --text-muted: #64748B;
+    --active: #22C55E;
+    --standby: #38BDF8;
+    --teal: #0D9488;
+    --teal-bright: #2DD4BF;
+    --paused: #F59E0B;
+    --suspended: #FB923C;
+    --suspend-bg: #9A3412;
+    --fault: #EF4444;
+    --offline: #64748B;
+    --radius: 18px;
+    --radius-sm: 12px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 14px 16px 36px;
+  }
+
+  /* Top Bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 6px 2px 14px;
+    border-bottom: 1px solid var(--card-border);
+    margin-bottom: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 220px;
+  }
+  .brand svg {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand .subtitle {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 1px;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    background: var(--bg-deep);
+    padding: 4px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    width: fit-content;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: var(--card);
+    color: var(--standby);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  }
+
+  /* Warning / Info banners */
+  .alert-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .alert-banner.warn {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #FDE68A;
+  }
+  .alert-banner.danger {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #FECACA;
+  }
+  .alert-banner.hidden { display: none; }
+
+  /* Grid Layout */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  @media (min-width: 960px) {
+    .grid-2col {
+      grid-template-columns: 1.15fr 0.85fr;
+      align-items: start;
+    }
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+  }
+  @media (max-width: 959px) {
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+  }
+  .full-span { grid-column: 1 / -1; }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0;
+  }
+  .card-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .card-meta.teal { color: var(--teal-bright); }
+  .card-meta.cyan { color: var(--standby); }
+
+  /* Buttons */
+  button, .btn {
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    padding: 8px 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 0.15s, opacity 0.15s, border-color 0.15s, transform 0.05s;
+    color: var(--text);
+    background: var(--btn);
+    white-space: nowrap;
+  }
+  button:active:not(:disabled) { transform: scale(0.985); }
+  button:hover:not(:disabled) { background: var(--btn-hover); }
+  button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--standby);
+    color: #06101B;
+  }
+  .btn-primary:hover:not(:disabled) { background: #7DD3FC; }
+  .btn-active {
+    background: var(--active);
+    color: #05160B;
+  }
+  .btn-active:hover:not(:disabled) { background: #4ADE80; }
+  .btn-paused {
+    background: var(--paused);
+    color: #171002;
+  }
+  .btn-paused:hover:not(:disabled) { background: #FBBF24; }
+  .btn-suspend {
+    background: var(--suspend-bg);
+    color: #FFFFFF;
+  }
+  .btn-suspend:hover:not(:disabled) { background: #C2410C; }
+  .btn-danger {
+    background: var(--fault);
+    color: #FFFFFF;
+  }
+  .btn-danger:hover:not(:disabled) { background: #DC2626; }
+  .btn-teal {
+    background: var(--teal);
+    color: #FFFFFF;
+  }
+  .btn-teal:hover:not(:disabled) { background: #14B8A6; }
+  .btn-outline {
+    background: transparent;
+    border: 1px solid #334155;
+    color: var(--text);
+  }
+  .btn-outline:hover:not(:disabled) { background: rgba(255,255,255,0.05); }
+  .btn-muted {
+    background: var(--btn-muted);
+    color: var(--text);
+  }
+  .btn-sm {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    border-radius: 9px;
+  }
+  .btn-lg {
+    height: 48px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 14px;
+  }
+  .btn-full { width: 100%; }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-row > button { flex: 1; min-width: 0; }
+  .btn-row-tight {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .btn-row-tight > button { flex: 1; min-width: 48px; padding: 6px 6px; font-size: 11.5px; }
+
+  /* Status Banner */
+  .status-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--offline);
+  }
+  .status-sub {
+    color: var(--text-dim);
+    font-size: 12.5px;
+    margin-top: 4px;
+  }
+  .batt-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-sec);
+  }
+  .timer-box {
+    margin-top: 12px;
+    background: var(--bg-inset);
+    border: 1px solid #1E293B;
+    border-radius: 14px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .timer-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-dim);
+    letter-spacing: 0.04em;
+  }
+  .timer-value {
+    font-size: 32px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
+  /* Canvases & KPIs */
+  .canvas-wrap {
+    width: 100%;
+    background: var(--bg-deep);
+    border: 1px solid #172033;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    position: relative;
+  }
+  #liveCanvas { width: 100%; height: 190px; display: block; }
+  #trendCanvas { width: 100%; height: 145px; display: block; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  @media (max-width: 640px) {
+    .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  .kpi {
+    background: var(--bg-inset);
+    border: 1px solid #1E293B;
+    border-radius: 10px;
+    padding: 7px 9px;
+  }
+  .kpi-label {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .kpi-val {
+    font-size: 14.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+
+  /* Sliders & Tuning Rows */
+  .tune-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tune-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .tune-label { color: var(--text-sec); font-weight: 500; }
+  .tune-val { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tune-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 9px;
+    font-size: 15px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #0F172A;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--standby);
+    border: 2px solid #0B1120;
+    cursor: pointer;
+  }
+  input[type="range"].amber::-webkit-slider-thumb { background: var(--paused); }
+  input[type="range"].teal::-webkit-slider-thumb { background: var(--teal-bright); }
+  input[type="range"]:disabled { opacity: 0.4; cursor: not-allowed; }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--standby);
+    border: 2px solid #0B1120;
+  }
+
+  .stack-sm { display: flex; flex-direction: column; gap: 10px; }
+  .sub-label {
+    font-size: 11px;
+    color: var(--text-sec);
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .divider {
+    height: 1px;
+    background: var(--card-border);
+    margin: 2px 0;
+  }
+
+  /* Progress bar (OTA) */
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-inset);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--teal-bright);
+    width: 0%;
+    transition: width 0.12s linear;
+  }
+
+  /* History rows */
+  .hist-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    padding: 5px 8px;
+    background: var(--bg-inset);
+    border-radius: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hist-date { color: var(--text-dim); }
+  .hist-meta { color: var(--text); font-weight: 600; }
+
+  /* Contact Badge */
+  .contact-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+
+  /* Status message bar */
+  .feedback-bar {
+    margin-top: 12px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: var(--bg-inset);
+    border: 1px solid var(--card-border);
+    color: var(--text-dim);
+    font-size: 12px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Recordings list */
+  .rec-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg-inset);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    flex-wrap: wrap;
+  }
+  .rec-name { font-weight: 600; font-size: 12.5px; word-break: break-all; }
+  .rec-meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+  /* Console */
+  .console-box {
+    background: var(--bg-deep);
+    border: 1px solid #1E293B;
+    border-radius: 12px;
+    padding: 10px 12px;
+    height: 320px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .log-line { word-break: break-all; }
+  .log-ts { color: #475569; margin-right: 6px; }
+  .log-tx { color: #38BDF8; font-weight: 700; }
+  .log-rx { color: #22C55E; font-weight: 700; }
+  .log-sys { color: #F59E0B; font-weight: 700; }
+  .log-err { color: #EF4444; font-weight: 700; }
+
+  .cmd-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .cmd-input {
+    flex: 1;
+    background: var(--bg-inset);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .cmd-input:focus { border-color: var(--standby); }
+
+  label.chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 1000;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal {
+    background: var(--card);
+    border: 1px solid #334155;
+    border-radius: 20px;
+    max-width: 400px;
+    width: 100%;
+    padding: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .modal h2 { margin: 0 0 8px; font-size: 18px; }
+  .modal p { margin: 0 0 14px; font-size: 13px; color: var(--text-sec); }
+  .rate-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .rate-btn {
+    height: 44px;
+    font-size: 16px;
+    font-weight: 800;
+    border-radius: 12px;
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .hidden { display: none !important; }
+  .muted { color: var(--text-muted); font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="15" fill="#0F172A" stroke="#2DD4BF" stroke-width="2.5"/>
+        <path d="M7 34 C12 16, 17 50, 22 20 C25 38, 28 32, 31 32 L35 32 L35 16 L43 16 L43 32 L46 32 L46 48 L54 48 L54 32 L57 32" fill="none" stroke="#38BDF8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Tremor Control</h1>
+        <div class="subtitle" id="appSubtitle">ESP32-S3 Web Bluetooth Companion</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="demoBtn" class="btn-outline btn-sm" title="Preview the full UI with simulated 20 Hz telemetry">Demo Mode</button>
+      <button id="syncBtn" class="btn-muted btn-sm" disabled>↻ Sync</button>
+      <button id="connectBtn" class="btn-primary">Connect</button>
+      <button id="disconnectBtn" class="btn-muted hidden">Disconnect</button>
+    </div>
+  </header>
+
+  <!-- BROWSER COMPATIBILITY WARNING -->
+  <div id="bleCompatBanner" class="alert-banner warn hidden">
+    <span>⚠</span>
+    <span id="bleCompatText">Web Bluetooth is unavailable in this browser. Open via Chrome, Edge, or Brave over HTTPS or <code>http://127.0.0.1:8080</code> (Safari is not supported). You can still click <strong>Demo Mode</strong> to preview the app.</span>
+  </div>
+
+  <!-- FAULT / OPEN-LEAD ALERT -->
+  <div id="faultAlertBanner" class="alert-banner danger hidden">
+    <span>⛔</span>
+    <span id="faultAlertText"></span>
+  </div>
+
+  <!-- TABS -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" id="tabDashBtn" role="tab" aria-selected="true">Dashboard</button>
+    <button class="tab-btn" id="tabRecBtn" role="tab" aria-selected="false">Recordings &amp; Console (<span id="recCount">0</span>)</button>
+  </nav>
+
+  <!-- ==================== DASHBOARD TAB ==================== -->
+  <main id="tabDash">
+    <div class="grid grid-2col">
+
+      <!-- LEFT COLUMN -->
+      <div class="col-stack">
+
+        <!-- 1. STATUS BANNER + 15-MIN TIMER -->
+        <section class="card">
+          <div class="status-top">
+            <div>
+              <div class="status-badge">
+                <span class="dot" id="statusDot"></span>
+                <span id="statusLabel" style="color: var(--offline);">DISCONNECTED</span>
+              </div>
+              <div class="status-sub" id="statusSub">Tap Connect to link with Tremor-S3</div>
+              <div class="batt-row hidden" id="battRow">
+                <span id="battIcon">🔋</span>
+                <span id="battText">On Battery</span>
+              </div>
+            </div>
+            <button id="recordBtn" class="btn-muted" disabled>● Record CSV</button>
+          </div>
+          <div class="timer-box hidden" id="timerBox">
+            <span class="timer-label" id="timerLabel">SESSION TIME REMAINING</span>
+            <span class="timer-value" id="timerValue">15:00</span>
+          </div>
+        </section>
+
+        <!-- 2. LIVE 20 HZ DIAGNOSTICS GRAPH -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Live Diagnostics (20 Hz)</h2>
+            <span class="card-meta">Cyan: Tremor m/s² • Amber: Stim µs</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="liveCanvas"></canvas>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-label">Freq</div><div class="kpi-val" id="kpiHz">0.00 Hz</div></div>
+            <div class="kpi"><div class="kpi-label">Tremor</div><div class="kpi-val" id="kpiAcc">0.00 m/s²</div></div>
+            <div class="kpi"><div class="kpi-label">Pulse</div><div class="kpi-val" id="kpiPulse">0 µs</div></div>
+            <div class="kpi"><div class="kpi-label">HV Rail</div><div class="kpi-val" id="kpiHv">0.0 V</div></div>
+            <div class="kpi"><div class="kpi-label">Gyro</div><div class="kpi-val" id="kpiGyro">0.0 °/s</div></div>
+            <div class="kpi"><div class="kpi-label">Band Pwr</div><div class="kpi-val" id="kpiPwr">0.00</div></div>
+          </div>
+        </section>
+
+        <!-- 3. DAILY TRENDS (0-4 SCALE) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Daily Trends (0–4 Scale)</h2>
+              <div class="card-meta" style="margin-top:2px;">Cyan: Tremor Lv (0–4) • Green: Comfort (1–5)</div>
+            </div>
+            <div class="btn-row-tight" style="flex:0 0 auto;">
+              <button id="trendSyncBtn" class="btn-sm" disabled>Sync</button>
+              <button id="trendRateBtn" class="btn-sm">Rate 1–5</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="trendCanvas"></canvas>
+          </div>
+          <div id="trendList" class="stack-sm" style="margin-top:10px; gap:5px;"></div>
+          <div class="btn-row" style="margin-top:10px;">
+            <button id="exportHistBtn" class="btn-outline btn-sm">Export History JSON</button>
+            <button id="clearHistBtn" class="btn-outline btn-sm">Clear History</button>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col-stack">
+
+        <!-- 4. DEVICE CONTROLS -->
+        <section class="card stack-sm">
+          <h2 class="card-title">Device Controls</h2>
+          <div class="btn-row">
+            <button id="pauseBtn" class="btn-paused btn-lg" disabled>⏸ Pause</button>
+            <button id="suspendBtn" class="btn-suspend btn-lg" disabled>⏻ Suspend HV</button>
+          </div>
+          <button id="modeToggleBtn" class="btn-outline btn-lg btn-full" disabled>⇄ Mode: FES Tremor → Switch to NEURO</button>
+        </section>
+
+        <!-- 5. INTENSITY & EMD / FREQUENCY TUNING -->
+        <section class="card stack-sm">
+          <h2 class="card-title">Stimulation Tuning</h2>
+          <div class="tune-row">
+            <div class="tune-head">
+              <span class="tune-label">Max Pulse Width (Intensity)</span>
+              <span class="tune-val" id="intVal">100 µs</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="intDecBtn" disabled>−</button>
+              <input type="range" id="intSlider" min="20" max="500" step="10" value="100" disabled>
+              <button class="step-btn" id="intIncBtn" disabled>+</button>
+            </div>
+          </div>
+
+          <div class="tune-row" id="emdRow">
+            <div class="tune-head">
+              <span class="tune-label">FES EMD Delay</span>
+              <span class="tune-val" id="emdVal">45 ms</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="emdDecBtn" disabled>−</button>
+              <input type="range" id="emdSlider" min="10" max="120" step="5" value="45" disabled>
+              <button class="step-btn" id="emdIncBtn" disabled>+</button>
+            </div>
+          </div>
+
+          <div class="tune-row hidden" id="freqRow">
+            <div class="tune-head">
+              <span class="tune-label">Neuromodulation Frequency</span>
+              <span class="tune-val" id="freqVal">10 Hz</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="freqDecBtn" disabled>−</button>
+              <input type="range" id="freqSlider" class="amber" min="5" max="20" step="1" value="10" disabled>
+              <button class="step-btn" id="freqIncBtn" disabled>+</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. REV D/E HARDWARE DRIVERS (auto-shown when DAC or ADC detected) -->
+        <section class="card stack-sm hidden" id="revECard">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">Rev D/E Hardware Drivers</h2>
+            <span class="card-meta cyan" id="revEChips">MCP4728 + ADS1015</span>
+          </div>
+
+          <div class="tune-row hidden" id="dacCurrRow">
+            <div class="tune-head">
+              <span class="tune-label">Peak Current Limit (DAC A)</span>
+              <span class="tune-val" id="currVal">8.0 mA</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="currDecBtn" disabled>−</button>
+              <input type="range" id="currSlider" min="0.5" max="10.0" step="0.5" value="8.0" disabled>
+              <button class="step-btn" id="currIncBtn" disabled>+</button>
+            </div>
+          </div>
+
+          <div class="tune-row hidden" id="dacHvRow">
+            <div class="tune-head">
+              <span class="tune-label">Dynamic HV Rail Trim (DAC B)</span>
+              <span class="tune-val" id="hvTrimVal">80 V (live 0.0 V)</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="hvDecBtn" disabled>−</button>
+              <input type="range" id="hvSlider" class="amber" min="74" max="80" step="1" value="80" disabled>
+              <button class="step-btn" id="hvIncBtn" disabled>+</button>
+            </div>
+          </div>
+
+          <div id="adcRow" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:2px;">
+            <span class="contact-badge" id="contactBadge">
+              <span class="dot" id="contactDot" style="width:9px; height:9px; background:var(--active);"></span>
+              <span id="contactText" style="color:var(--active);">Contact OK (0 mV)</span>
+            </span>
+            <button id="openLeadBtn" class="btn-teal btn-sm" disabled>Guard: ON</button>
+          </div>
+        </section>
+
+        <!-- 7. TPNS & ADAPTIVE CONTROLS -->
+        <section class="card stack-sm hidden" id="tpnsCard">
+          <div class="card-header" style="margin-bottom:2px;">
+            <h2 class="card-title">TPNS &amp; Adaptive Controls</h2>
+            <span class="card-meta teal" id="tpnsMeta">Ch: OFF • Pwr: 0.00</span>
+          </div>
+
+          <div class="btn-row-tight">
+            <button id="tpns2Btn" disabled>TPNS 2-Ch</button>
+            <button id="tpns3Btn" disabled>TPNS 3-Ch</button>
+            <button id="tpnsPhaseBtn" disabled>Phase Alt</button>
+          </div>
+
+          <div class="sub-label">Manual Bench MUX Override</div>
+          <div class="btn-row-tight">
+            <button class="mux-btn" data-mux="AUTO" disabled>AUTO</button>
+            <button class="mux-btn" data-mux="MED" disabled>MED</button>
+            <button class="mux-btn" data-mux="RAD" disabled>RAD</button>
+            <button class="mux-btn" data-mux="ULN" disabled>ULN</button>
+            <button class="mux-btn" data-mux="OFF" disabled>OFF</button>
+          </div>
+
+          <div class="sub-label">Phase Offset (0°–359° • FES &amp; Phase Alt)</div>
+          <div class="btn-row-tight">
+            <button class="phase-preset" data-deg="0" disabled>0°</button>
+            <button class="phase-preset" data-deg="90" disabled>90°</button>
+            <button class="phase-preset" data-deg="180" disabled>180°</button>
+            <button class="phase-preset" data-deg="270" disabled>270°</button>
+          </div>
+          <div class="tune-row">
+            <div class="tune-head">
+              <span class="tune-label">Phase Angle</span>
+              <span class="tune-val" id="phaseVal">270°</span>
+            </div>
+            <div class="tune-ctrl">
+              <button class="step-btn" id="phaseDecBtn" disabled>−</button>
+              <input type="range" id="phaseSlider" class="teal" min="0" max="345" step="15" value="270" disabled>
+              <button class="step-btn" id="phaseIncBtn" disabled>+</button>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="jitterBtn" disabled>Jitter: OFF</button>
+            <button id="adaptBtn" disabled>Adapt: OFF</button>
+          </div>
+
+          <div class="btn-row">
+            <button id="calBtn" class="btn-outline btn-sm" disabled>Calibrate (10s FFT)</button>
+            <button id="sumBtn" class="btn-outline btn-sm" disabled>Summary (GET_SUM)</button>
+          </div>
+
+          <div class="divider"></div>
+          <div class="sub-label">Per-Nerve Comfort Ceilings</div>
+          <div class="tune-row">
+            <div class="tune-head"><span class="tune-label">Median (MED)</span><span class="tune-val" id="medVal">100 µs</span></div>
+            <div class="tune-ctrl">
+              <button class="step-btn nerve-dec" data-ch="MED" disabled>−</button>
+              <input type="range" id="medSlider" min="20" max="500" step="10" value="100" disabled>
+              <button class="step-btn nerve-inc" data-ch="MED" disabled>+</button>
+            </div>
+          </div>
+          <div class="tune-row">
+            <div class="tune-head"><span class="tune-label">Radial (RAD)</span><span class="tune-val" id="radVal">100 µs</span></div>
+            <div class="tune-ctrl">
+              <button class="step-btn nerve-dec" data-ch="RAD" disabled>−</button>
+              <input type="range" id="radSlider" min="20" max="500" step="10" value="100" disabled>
+              <button class="step-btn nerve-inc" data-ch="RAD" disabled>+</button>
+            </div>
+          </div>
+          <div class="tune-row">
+            <div class="tune-head"><span class="tune-label">Ulnar (ULN)</span><span class="tune-val" id="ulnVal">100 µs</span></div>
+            <div class="tune-ctrl">
+              <button class="step-btn nerve-dec" data-ch="ULN" disabled>−</button>
+              <input type="range" id="ulnSlider" min="20" max="500" step="10" value="100" disabled>
+              <button class="step-btn nerve-inc" data-ch="ULN" disabled>+</button>
+            </div>
+          </div>
+
+          <!-- BLE OTA FIRMWARE UPDATE -->
+          <div id="otaSection" class="hidden stack-sm">
+            <div class="divider"></div>
+            <div class="sub-label">SHA-256 Verified BLE OTA (180 B chunks — Windows &amp; macOS safe)</div>
+            <input type="file" id="otaFileInput" accept=".bin" class="hidden">
+            <button id="otaPickBtn" class="btn-outline btn-full btn-sm" disabled>OTA Update Firmware (.bin, SHA-256)</button>
+            <div id="otaProgressWrap" class="hidden stack-sm" style="gap:6px;">
+              <div style="display:flex; justify-content:space-between; font-size:11.5px;">
+                <span style="color:var(--teal-bright);" id="otaStatusText">Preparing OTA…</span>
+                <strong id="otaPctText">0%</strong>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="otaBar"></div></div>
+              <button id="otaCancelBtn" class="btn-outline btn-sm btn-full">Cancel OTA</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- FEEDBACK BAR -->
+    <div class="feedback-bar">
+      <span id="feedbackMsg">Ready. Click Connect (or Demo Mode) to begin.</span>
+      <span id="deviceIdTag" class="muted"></span>
+    </div>
+  </main>
+
+  <!-- ==================== RECORDINGS & CONSOLE TAB ==================== -->
+  <section id="tabRec" class="hidden">
+    <div class="grid">
+      <div class="card stack-sm">
+        <div class="card-header">
+          <h2 class="card-title">CSV Session Recordings (30 Columns)</h2>
+          <button id="recTabBtn" class="btn-muted btn-sm" disabled>● Record CSV</button>
+        </div>
+        <div id="activeRecNote" class="muted hidden"></div>
+        <div id="recordingsList" class="stack-sm">
+          <div class="muted">No CSV recordings captured in this browser session yet. Stop a recording to auto-download it and list it here for re-download.</div>
+        </div>
+      </div>
+
+      <div class="card stack-sm">
+        <div class="card-header">
+          <h2 class="card-title">BLE TX / RX Console</h2>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <label class="chk"><input type="checkbox" id="showCsvChk"> Show 20 Hz CSV</label>
+            <button id="clearLogBtn" class="btn-outline btn-sm">Clear</button>
+          </div>
+        </div>
+        <div class="btn-row-tight" style="max-width:420px;">
+          <button class="quick-cmd btn-sm" data-cmd="GET" disabled>GET</button>
+          <button class="quick-cmd btn-sm" data-cmd="PING" disabled>PING</button>
+          <button class="quick-cmd btn-sm" data-cmd="HELP" disabled>HELP</button>
+          <button class="quick-cmd btn-sm" data-cmd="GET_SUM" disabled>GET_SUM</button>
+        </div>
+        <div class="console-box" id="consoleBox"></div>
+        <form class="cmd-form" id="cmdForm">
+          <input type="text" class="cmd-input" id="cmdInput" placeholder="Send raw BLE command (e.g. GET, EMD,45, PHASE,180)" disabled>
+          <button type="submit" class="btn-primary" id="cmdSendBtn" disabled>Send</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ==================== COMFORT RATING MODAL ==================== -->
+<div class="modal-backdrop hidden" id="comfortModal" role="dialog" aria-modal="true" aria-labelledby="comfortTitle">
+  <div class="modal">
+    <h2 id="comfortTitle">Session Comfort Rating</h2>
+    <p>How comfortable was this stimulation session? (1 = Uncomfortable, 5 = Very Comfortable)</p>
+    <div class="rate-row" id="rateBtns">
+      <button class="rate-btn" data-score="1">1</button>
+      <button class="rate-btn" data-score="2">2</button>
+      <button class="rate-btn" data-score="3">3</button>
+      <button class="rate-btn btn-active" data-score="4">4</button>
+      <button class="rate-btn" data-score="5">5</button>
+    </div>
+    <div class="modal-actions">
+      <button id="comfortSkipBtn" class="btn-outline">Skip</button>
+      <button id="comfortSaveBtn" class="btn-primary">Save Rating</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---- Constants (exact lowercase UUIDs required by Web Bluetooth) ----
+  const SERVICE_UUID       = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  const RX_CHAR_UUID       = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+  const TX_CHAR_UUID       = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+  const OTA_DATA_CHAR_UUID = '6e400005-b5a3-f393-e0a9-e50e24dcca9e';
+
+  const OTA_CHUNK_SIZE = 180; // Fits safely inside macOS CoreBluetooth 185 B ATT MTU & Windows >= 247 B
+  const MAX_GRAPH_SAMPLES = 240; // ~12 s @ 20 Hz
+  const MAX_HISTORY_ENTRIES = 90;
+  const MAX_CONSOLE_LINES = 300;
+  const HISTORY_STORAGE_KEY = 'tremor_esp32_session_history_v1';
+
+  const CSV_HEADER =
+    'timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec,gyroMag,bandPwr,domAxis,muxCh,jitterOn,adaptOn,dacPresent,adcPresent,senseTapMv,contactOk,deviceId';
+
+  const MUX_NAMES = ['OFF', 'MED', 'RAD', 'ULN'];
+
+  // ---- Protocol Parsers & Serializers (exact parity with TremorModels.kt) ----
+  function defaultSample() {
+    return {
+      tremorAcc: 0, trackedHz: 0, locked: false, emdMs: 45, intensityLimitUs: 100,
+      triggering: false, activePulseWidthUs: 0, hvBusVolts: 0, armed: false, fault: false,
+      neuromodMode: false, standby: true, paused: false, suspended: false,
+      battMv: -1, battPct: -1, chgState: 0, sessionRemSec: 900,
+      gyroMag: 0, bandPwr: 0, domAxis: 2, muxCh: 0, jitterOn: false, adaptOn: false,
+      dacPresent: false, adcPresent: false, senseTapMv: 0, contactOk: true,
+      deviceId: '', timestampMs: Date.now()
+    };
+  }
+
+  function parseIntOr(val, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = parseInt(val, 10);
+    return Number.isNaN(n) ? fallback : n;
+  }
+
+  function parseFloatOr(val, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = parseFloat(val);
+    return Number.isNaN(n) ? fallback : n;
+  }
+
+  function parseCsvLine(line) {
+    const trimmed = String(line || '').trim();
+    if (!trimmed || trimmed.startsWith('{')) return null;
+    const p = trimmed.split(',');
+    if (p.length < 10) return null;
+    const tremorAcc = parseFloat(p[0]);
+    const trackedHz = parseFloat(p[1]);
+    const emdMs = Math.trunc(parseFloat(p[3]));
+    const intensityLimitUs = parseInt(p[4], 10);
+    const activePulseWidthUs = parseInt(p[6], 10);
+    const hvBusVolts = parseFloat(p[7]);
+    if ([tremorAcc, trackedHz, emdMs, intensityLimitUs, activePulseWidthUs, hvBusVolts].some(Number.isNaN)) {
+      return null;
+    }
+    return {
+      tremorAcc,
+      trackedHz,
+      locked: p[2] === '1',
+      emdMs,
+      intensityLimitUs,
+      triggering: p[5] === '1',
+      activePulseWidthUs,
+      hvBusVolts,
+      armed: p[8] === '1',
+      fault: p[9] === '1',
+      neuromodMode: p[10] === '1',
+      standby: p[11] !== undefined ? p[11] === '1' : false,
+      paused: p[12] === '1',
+      suspended: p[13] === '1',
+      battMv: parseIntOr(p[14], -1),
+      battPct: parseIntOr(p[15], -1),
+      chgState: parseIntOr(p[16], 0),
+      sessionRemSec: parseIntOr(p[17], 900),
+      gyroMag: parseFloatOr(p[18], 0),
+      bandPwr: parseFloatOr(p[19], 0),
+      domAxis: parseIntOr(p[20], 2),
+      muxCh: parseIntOr(p[21], 0),
+      jitterOn: p[22] === '1',
+      adaptOn: p[23] === '1',
+      dacPresent: p[24] === '1',
+      adcPresent: p[25] === '1',
+      senseTapMv: parseIntOr(p[26], 0),
+      contactOk: p[27] !== undefined ? p[27] === '1' : true,
+      deviceId: '',
+      timestampMs: Date.now()
+    };
+  }
+
+  function toCsvRow(s) {
+    return [
+      s.timestampMs,
+      s.tremorAcc.toFixed(3),
+      s.trackedHz.toFixed(2),
+      s.locked ? 1 : 0,
+      Math.round(s.emdMs),
+      Math.round(s.intensityLimitUs),
+      s.triggering ? 1 : 0,
+      Math.round(s.activePulseWidthUs),
+      s.hvBusVolts.toFixed(1),
+      s.armed ? 1 : 0,
+      s.fault ? 1 : 0,
+      s.neuromodMode ? 1 : 0,
+      s.standby ? 1 : 0,
+      s.paused ? 1 : 0,
+      s.suspended ? 1 : 0,
+      s.battMv,
+      s.battPct,
+      s.chgState,
+      s.sessionRemSec,
+      s.gyroMag.toFixed(1),
+      s.bandPwr.toFixed(2),
+      s.domAxis,
+      s.muxCh,
+      s.jitterOn ? 1 : 0,
+      s.adaptOn ? 1 : 0,
+      s.dacPresent ? 1 : 0,
+      s.adcPresent ? 1 : 0,
+      Math.round(s.senseTapMv),
+      s.contactOk ? 1 : 0,
+      s.deviceId || ''
+    ].join(',');
+  }
+
+  function extractDeviceIdFromName(name) {
+    const m = String(name || '').trim().match(/-([0-9A-Fa-f]{4})$/);
+    return m ? m[1].toUpperCase() : '';
+  }
+
+  function formatMMSS(sec) {
+    const c = Math.max(0, Math.floor(sec));
+    return String(Math.floor(c / 60)).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0');
+  }
+
+  function tremorLevelFromPower(pwr) {
+    if (pwr < 0.25) return 0;
+    if (pwr < 0.65) return 1;
+    if (pwr < 1.25) return 2;
+    if (pwr < 2.20) return 3;
+    return 4;
+  }
+
+  // ---- Application State ----
+  const state = {
+    conn: 'DISCONNECTED', // DISCONNECTED | CONNECTING | CONNECTED
+    demoMode: false,
+    deviceName: '',
+    deviceId: '',
+    fw: '',
+    lastError: '',
+    fesPhaseDeg: 270,
+    tpnsPattern: 0,
+    manualMux: 'AUTO',
+    neuroFreqHz: 10,
+    targetCurrentMa: 8.0,
+    targetHvVolts: 80,
+    openLeadGuard: true,
+    nerveUs: { MED: 100, RAD: 100, ULN: 100 },
+    latest: defaultSample(),
+    samples: [],
+    isRecording: false,
+    recRows: [],
+    recName: '',
+    recStartMs: 0,
+    recordings: [], // { name, sizeBytes, sampleCount, timestampMs, url, blob }
+    history: loadHistory(),
+    otaSupported: false,
+    otaActive: false,
+    otaBytes: null,
+    otaOffset: 0,
+    otaPct: 0,
+    comfortSelected: 4,
+    lastMsg: 'Ready. Click Connect (or Demo Mode) to begin.'
+  };
+
+  // ---- History Persistence (localStorage) ----
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.slice(-MAX_HISTORY_ENTRIES);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory(list) {
+    const trimmed = list.slice().sort((a, b) => a.timestampMs - b.timestampMs).slice(-MAX_HISTORY_ENTRIES);
+    state.history = trimmed;
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch { /* ignore quota errors */ }
+  }
+
+  function addOrUpdateSummary(entry) {
+    const list = state.history.slice();
+    let idx = -1;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (Math.abs(list[i].timestampMs - entry.timestampMs) < 60000 && list[i].deviceId === entry.deviceId) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx >= 0) {
+      entry.comfortRating = entry.comfortRating ?? list[idx].comfortRating ?? null;
+      list[idx] = entry;
+    } else {
+      list.push(entry);
+    }
+    saveHistory(list);
+    renderTrends();
+  }
+
+  function updateLatestComfortRating(score) {
+    const clamped = Math.max(1, Math.min(5, Math.round(score)));
+    const list = state.history.slice();
+    if (list.length > 0) {
+      let maxIdx = 0;
+      for (let i = 1; i < list.length; i++) {
+        if (list[i].timestampMs > list[maxIdx].timestampMs) maxIdx = i;
+      }
+      list[maxIdx] = Object.assign({}, list[maxIdx], { comfortRating: clamped });
+    } else {
+      list.push({
+        timestampMs: Date.now(),
+        deviceId: state.deviceId,
+        activeSec: 0,
+        avgPwr: state.latest.bandPwr,
+        peakPwr: state.latest.bandPwr,
+        pauses: 0,
+        tremorLevel: tremorLevelFromPower(state.latest.bandPwr),
+        calHz: 0,
+        comfortRating: clamped
+      });
+    }
+    saveHistory(list);
+    renderTrends();
+    setFeedback(`Saved session comfort rating: ${clamped}/5`);
+  }
+
+  // ---- BLE State & Write Queue ----
+  let bleDevice = null;
+  let bleServer = null;
+  let rxChar = null;
+  let txChar = null;
+  let otaChar = null;
+  let writeChain = Promise.resolve();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8');
+  let rxBuffer = '';
+  let demoTimer = null;
+  let demoState = null;
+
+  function enqueueWrite(char, bytes, preferNoResp = true) {
+    writeChain = writeChain.then(async () => {
+      if (!char) throw new Error('Characteristic not ready');
+      if (preferNoResp && char.properties && char.properties.writeWithoutResponse && typeof char.writeValueWithoutResponse === 'function') {
+        await char.writeValueWithoutResponse(bytes);
+      } else if (typeof char.writeValueWithResponse === 'function') {
+        await char.writeValueWithResponse(bytes);
+      } else {
+        await char.writeValue(bytes);
+      }
+    }).catch((err) => {
+      logLine('ERR', `BLE write error: ${err.message || err}`);
+    });
+    return writeChain;
+  }
+
+  async function connectBle() {
+    if (!navigator.bluetooth) {
+      setFeedback('Web Bluetooth not available — use Chrome/Edge/Brave over HTTPS or localhost.');
+      return;
+    }
+    if (state.demoMode) stopDemo();
+    state.conn = 'CONNECTING';
+    state.lastError = '';
+    setFeedback('Waiting for device picker…');
+    renderAll();
+    try {
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [SERVICE_UUID] }, { namePrefix: 'Tremor-S3' }],
+        optionalServices: [SERVICE_UUID]
+      });
+      bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
+      state.deviceName = bleDevice.name || 'Tremor-S3';
+      state.deviceId = extractDeviceIdFromName(state.deviceName);
+      setFeedback(`Connecting to ${state.deviceName}…`);
+      renderAll();
+
+      bleServer = await bleDevice.gatt.connect();
+      const service = await bleServer.getPrimaryService(SERVICE_UUID);
+      rxChar = await service.getCharacteristic(RX_CHAR_UUID);
+      txChar = await service.getCharacteristic(TX_CHAR_UUID);
+      try {
+        otaChar = await service.getCharacteristic(OTA_DATA_CHAR_UUID);
+        state.otaSupported = true;
+      } catch {
+        otaChar = null;
+        state.otaSupported = false;
+      }
+
+      rxBuffer = '';
+      txChar.addEventListener('characteristicvaluechanged', onTxNotification);
+      await txChar.startNotifications();
+
+      state.conn = 'CONNECTED';
+      state.samples = [];
+      logLine('SYS', `Connected to ${state.deviceName} (OTA=${state.otaSupported ? 'yes' : 'no'})`);
+      setFeedback(`Connected to ${state.deviceName}`);
+      renderAll();
+
+      // Request initial full JSON snapshot
+      setTimeout(() => sendCommand('GET'), 200);
+    } catch (err) {
+      cleanupBleRefs();
+      state.conn = 'DISCONNECTED';
+      if (err && err.name === 'NotFoundError') {
+        setFeedback('Connection cancelled.');
+      } else {
+        setFeedback(`Connect failed: ${err.message || err}`);
+        logLine('ERR', `Connect failed: ${err.message || err}`);
+      }
+      renderAll();
+    }
+  }
+
+  function disconnectBle() {
+    if (state.demoMode) {
+      stopDemo();
+      return;
+    }
+    if (state.isRecording) stopRecording();
+    if (state.otaActive) abortOta(true);
+    try {
+      if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+    } catch { /* ignore */ }
+    onBleDisconnected();
+  }
+
+  function onBleDisconnected() {
+    if (state.demoMode) return;
+    if (state.isRecording) stopRecording();
+    if (state.otaActive) {
+      state.otaActive = false;
+      state.otaBytes = null;
+      state.otaPct = 0;
+    }
+    cleanupBleRefs();
+    state.conn = 'DISCONNECTED';
+    state.deviceName = '';
+    state.deviceId = '';
+    state.fw = '';
+    state.tpnsPattern = 0;
+    state.otaSupported = false;
+    logLine('SYS', 'BLE disconnected.');
+    setFeedback('Disconnected.');
+    renderAll();
+  }
+
+  function cleanupBleRefs() {
+    if (txChar) {
+      try { txChar.removeEventListener('characteristicvaluechanged', onTxNotification); } catch {}
+    }
+    if (bleDevice) {
+      try { bleDevice.removeEventListener('gattserverdisconnected', onBleDisconnected); } catch {}
+    }
+    bleDevice = null;
+    bleServer = null;
+    rxChar = null;
+    txChar = null;
+    otaChar = null;
+    rxBuffer = '';
+  }
+
+  function onTxNotification(event) {
+    const value = event.target.value;
+    const chunk = decoder.decode(value, { stream: true });
+    rxBuffer += chunk;
+    const lines = rxBuffer.split('\n');
+    rxBuffer = lines.pop();
+    for (const line of lines) {
+      handleIncomingLine(line);
+    }
+  }
+
+  function sendCommand(cmd) {
+    const clean = String(cmd || '').trim();
+    if (!clean) return false;
+    if (state.demoMode) {
+      logLine('TX', clean);
+      handleDemoCommand(clean);
+      return true;
+    }
+    if (state.conn !== 'CONNECTED' || !rxChar) {
+      setFeedback('Not connected.');
+      return false;
+    }
+    logLine('TX', clean);
+    enqueueWrite(rxChar, encoder.encode(clean + '\n'), true);
+    return true;
+  }
+
+  // ---- Incoming Payload Handler ----
+  function handleIncomingLine(rawLine) {
+    const line = String(rawLine || '').trim();
+    if (!line) return;
+
+    if (line.startsWith('{')) {
+      logLine('RX', line);
+      try {
+        const obj = JSON.parse(line);
+        if (obj.ota !== undefined) {
+          handleOtaEvent(String(obj.ota), obj.rx, obj.err);
+          return;
+        }
+        if (obj.event === 'CAL_DONE') {
+          const hz = Number(obj.peakHz || 0).toFixed(2);
+          const nhz = obj.neuroHz ?? 10;
+          state.neuroFreqHz = Number(nhz);
+          setFeedback(`Calibrated: ${hz} Hz (neuro=${nhz} Hz)`);
+          renderTuning();
+          return;
+        }
+        if (obj.event === 'SESSION_TIMEOUT') {
+          setFeedback('15-min session complete — paused. Please rate comfort (1–5).');
+          openComfortModal();
+          sendCommand('GET_SUM');
+          return;
+        }
+        if (obj.event === 'OPEN_LEAD') {
+          const mv = obj.senseMv ?? 0;
+          state.lastError = `Open-lead detected (${mv} mV) — check electrode pads and tap Resume.`;
+          setFeedback(state.lastError);
+          renderAlerts();
+          return;
+        }
+        if (obj.sum === 1) {
+          const entry = {
+            timestampMs: Date.now(),
+            deviceId: obj.deviceId || state.deviceId,
+            activeSec: Number(obj.activeSec || 0),
+            avgPwr: Number(obj.avgPwr || 0),
+            peakPwr: Number(obj.peakPwr || 0),
+            pauses: Number(obj.pauses || 0),
+            tremorLevel: Math.max(0, Math.min(4, Number(obj.level || 0))),
+            calHz: Number(obj.calHz || 0),
+            comfortRating: null
+          };
+          addOrUpdateSummary(entry);
+          setFeedback(`Summary saved: Lv ${entry.tremorLevel}/4 • ${entry.activeSec}s • avg ${entry.avgPwr.toFixed(2)}`);
+          return;
+        }
+        // Standard GET / ACK JSON reply
+        if (obj.fw) state.fw = String(obj.fw);
+        if (obj.deviceId) state.deviceId = String(obj.deviceId);
+        if (obj.phaseDeg !== undefined) state.fesPhaseDeg = Number(obj.phaseDeg);
+        if (obj.tpnsPat !== undefined) state.tpnsPattern = Number(obj.tpnsPat);
+        if (obj.neuroHz !== undefined) state.neuroFreqHz = Number(obj.neuroHz);
+        if (obj.currMa !== undefined) state.targetCurrentMa = Number(obj.currMa);
+        if (obj.targetHv !== undefined) state.targetHvVolts = Number(obj.targetHv);
+        if (obj.openLeadGuard !== undefined) state.openLeadGuard = Number(obj.openLeadGuard) === 1;
+        if (obj.err) {
+          state.lastError = String(obj.err);
+          setFeedback(`Error: ${obj.err}`);
+        } else if (obj.state) {
+          setFeedback(`State: ${obj.state}`);
+        } else if (obj.mode) {
+          setFeedback(`Mode: ${obj.mode}`);
+        } else if (obj.phaseDeg !== undefined) {
+          setFeedback(`Phase offset: ${obj.phaseDeg}°`);
+        } else if (obj.currMa !== undefined) {
+          setFeedback(`Current limit: ${Number(obj.currMa).toFixed(1)} mA`);
+        } else if (obj.targetHv !== undefined) {
+          setFeedback(`Target HV rail: ${Number(obj.targetHv).toFixed(0)} V`);
+        } else if (obj.openLeadGuard !== undefined) {
+          setFeedback(`Open-lead guard: ${state.openLeadGuard ? 'ON' : 'OFF'}`);
+        } else if (obj.ch !== undefined && obj.us !== undefined) {
+          const names = ['', 'MED', 'RAD', 'ULN'];
+          const nm = names[Number(obj.ch)] || '';
+          if (nm) state.nerveUs[nm] = Number(obj.us);
+          setFeedback(`${nm} ceiling set to ${obj.us} µs`);
+        }
+        renderAll();
+      } catch {
+        logLine('ERR', `Invalid JSON: ${line}`);
+      }
+      return;
+    }
+
+    if (line === 'PONG') {
+      logLine('RX', line);
+      setFeedback('Link OK (PONG)');
+      return;
+    }
+
+    const sample = parseCsvLine(line);
+    if (sample) {
+      if ($('showCsvChk').checked) logLine('RX', line);
+      sample.deviceId = state.deviceId;
+      state.latest = sample;
+      if (sample.neuromodMode && sample.trackedHz >= 5 && sample.trackedHz <= 20 && state.tpnsPattern !== 4) {
+        state.neuroFreqHz = Math.round(sample.trackedHz);
+      }
+      if (!sample.fault && sample.contactOk && state.lastError.startsWith('Open-lead')) {
+        state.lastError = '';
+      }
+      state.samples.push(sample);
+      if (state.samples.length > MAX_GRAPH_SAMPLES) {
+        state.samples.splice(0, state.samples.length - MAX_GRAPH_SAMPLES);
+      }
+      if (state.isRecording) {
+        state.recRows.push(toCsvRow(sample));
+      }
+      renderLiveUpdate();
+    } else {
+      logLine('RX', line);
+    }
+  }
+
+  // ---- SHA-256 BLE OTA ----
+  async function startOta(file) {
+    if (!file) return;
+    if (state.demoMode) {
+      setFeedback('OTA is disabled in Demo Mode.');
+      return;
+    }
+    if (!state.otaSupported || !otaChar) {
+      setFeedback('OTA not supported on current firmware.');
+      return;
+    }
+    const buf = await file.arrayBuffer();
+    if (!buf.byteLength) {
+      setFeedback('Selected .bin file is empty.');
+      return;
+    }
+    const digestBuf = await crypto.subtle.digest('SHA-256', buf);
+    const shaHex = Array.from(new Uint8Array(digestBuf))
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+
+    state.otaBytes = new Uint8Array(buf);
+    state.otaOffset = 0;
+    state.otaPct = 0;
+    state.otaActive = true;
+    $('otaStatusText').textContent = `Starting OTA (${Math.round(buf.byteLength / 1024)} KB)…`;
+    renderOta();
+    logLine('SYS', `OTA SHA-256: ${shaHex}`);
+    sendCommand(`OTA_BEGIN,${buf.byteLength},${shaHex}`);
+  }
+
+  function handleOtaEvent(status, rx, err) {
+    if (status === 'READY') {
+      $('otaStatusText').textContent = 'Flashing firmware chunks…';
+      sendNextOtaChunk();
+    } else if (status === 'ACK') {
+      if (!state.otaActive || !state.otaBytes) return;
+      const total = state.otaBytes.length;
+      const done = Math.min(total, rx !== undefined ? Number(rx) : state.otaOffset);
+      state.otaPct = Math.floor((done * 100) / total);
+      $('otaStatusText').textContent = `Sending ${(done / 1024).toFixed(0)} / ${(total / 1024).toFixed(0)} KB…`;
+      if (done >= total) {
+        $('otaStatusText').textContent = 'Verifying SHA-256…';
+        sendCommand('OTA_END');
+      } else {
+        sendNextOtaChunk();
+      }
+      renderOta();
+    } else if (status === 'OK') {
+      state.otaActive = false;
+      state.otaBytes = null;
+      state.otaPct = 100;
+      $('otaStatusText').textContent = 'OTA verified — rebooting!';
+      setFeedback('OTA verified — ESP32 is rebooting!');
+      renderOta();
+    } else if (status === 'ABORTED') {
+      state.otaActive = false;
+      state.otaBytes = null;
+      state.otaPct = 0;
+      setFeedback('OTA aborted.');
+      renderOta();
+    } else if (status === 'ERR') {
+      state.otaActive = false;
+      state.otaBytes = null;
+      state.otaPct = 0;
+      setFeedback(`OTA failed: ${err || 'unknown'}`);
+      renderOta();
+    }
+  }
+
+  function sendNextOtaChunk() {
+    if (!state.otaActive || !state.otaBytes || !otaChar) return;
+    if (state.otaOffset >= state.otaBytes.length) return;
+    const end = Math.min(state.otaBytes.length, state.otaOffset + OTA_CHUNK_SIZE);
+    const chunk = state.otaBytes.slice(state.otaOffset, end);
+    state.otaOffset = end;
+    enqueueWrite(otaChar, chunk, true);
+  }
+
+  function abortOta(silent = false) {
+    if (!state.otaActive) return;
+    state.otaActive = false;
+    state.otaBytes = null;
+    state.otaPct = 0;
+    if (!silent) sendCommand('OTA_ABORT');
+    setFeedback('OTA aborted.');
+    renderOta();
+  }
+
+  // ---- CSV Recording ----
+  function makeStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+
+  function startRecording() {
+    if (state.conn !== 'CONNECTED' && !state.demoMode) return;
+    const id = (state.deviceId || '').replace(/[^A-Za-z0-9]/g, '');
+    state.recName = id ? `tremor_${id}_${makeStamp()}.csv` : `tremor_${makeStamp()}.csv`;
+    state.recRows = [CSV_HEADER];
+    state.recStartMs = Date.now();
+    state.isRecording = true;
+    logLine('SYS', `Recording started: ${state.recName}`);
+    setFeedback(`Recording to ${state.recName}`);
+    renderAll();
+  }
+
+  function stopRecording() {
+    if (!state.isRecording) return;
+    const sampleCount = Math.max(0, state.recRows.length - 1);
+    const csvText = state.recRows.join('\n') + '\n';
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const rec = {
+      name: state.recName,
+      sizeBytes: blob.size,
+      sampleCount,
+      timestampMs: Date.now(),
+      url,
+      blob
+    };
+    state.recordings.unshift(rec);
+    state.isRecording = false;
+    state.recRows = [];
+    triggerDownload(url, rec.name);
+    logLine('SYS', `Saved ${sampleCount} samples → ${rec.name}`);
+    setFeedback(`Saved ${sampleCount} samples → ${rec.name}`);
+    renderAll();
+    if (sampleCount > 0) openComfortModal();
+  }
+
+  function triggerDownload(url, name) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  // ---- Built-in Demo Mode (20 Hz Simulator for previewing without hardware) ----
+  function startDemo() {
+    if (state.conn === 'CONNECTED') disconnectBle();
+    state.demoMode = true;
+    state.conn = 'CONNECTED';
+    state.deviceName = 'Tremor-S3-V8.6.0-TPNS-DEMO';
+    state.deviceId = 'DEMO';
+    state.fw = 'V8.6.0-TPNS';
+    state.lastError = '';
+    state.otaSupported = true;
+    state.samples = [];
+    demoState = {
+      t: 0, emdMs: 45, intensityUs: 180, neuroHz: 10, phaseDeg: 270, tpnsPat: 4,
+      neuromod: false, paused: false, suspended: false, jitter: true, adapt: true,
+      remSec: 900, currMa: 8.0, targetHv: 78, openLeadGuard: true, contactOk: true,
+      muxCh: 1, battPct: 86, battMv: 4030, pwrSum: 0, pwrN: 0, pwrPeak: 0, activeSec: 0, pauses: 0
+    };
+    state.fesPhaseDeg = 270;
+    state.tpnsPattern = 4;
+    state.targetCurrentMa = 8.0;
+    state.targetHvVolts = 78;
+    state.openLeadGuard = true;
+    state.nerveUs = { MED: 180, RAD: 160, ULN: 140 };
+    logLine('SYS', 'Demo Mode started (simulated Rev E V8.6.0-TPNS device).');
+    setFeedback('Demo Mode active — simulated 20 Hz telemetry (no hardware required).');
+    renderAll();
+
+    demoTimer = setInterval(() => {
+      const ds = demoState;
+      ds.t += 0.05;
+      const tremorHz = 5.8 + 0.35 * Math.sin(ds.t * 0.25);
+      const tremorAcc = 1.05 * Math.sin(2 * Math.PI * tremorHz * ds.t) * (0.75 + 0.25 * Math.sin(ds.t * 0.4));
+      const active = !ds.paused && !ds.suspended && ds.contactOk;
+      if (active) {
+        ds.remSec = Math.max(0, ds.remSec - 0.05);
+        ds.activeSec += 0.05;
+      }
+      const inBurst = active && (Math.sin(2 * Math.PI * tremorHz * ds.t + (ds.phaseDeg * Math.PI / 180)) > 0.45);
+      if (active && ds.tpnsPat === 4 && Math.floor(ds.t * 2) % 2 !== (ds.muxCh - 1)) {
+        ds.muxCh = (Math.floor(ds.t * 2) % 2) + 1;
+      } else if (active && ds.tpnsPat === 2) {
+        ds.muxCh = (Math.floor(ds.t / 3) % 2) + 1;
+      } else if (active && ds.tpnsPat === 3) {
+        ds.muxCh = (Math.floor(ds.t / 3) % 3) + 1;
+      }
+      const pwr = 0.85 + 0.35 * Math.sin(ds.t * 0.3);
+      ds.pwrSum += pwr; ds.pwrN++;
+      if (pwr > ds.pwrPeak) ds.pwrPeak = pwr;
+      const csv = [
+        tremorAcc.toFixed(2),
+        (ds.neuromod && ds.tpnsPat !== 4 ? ds.neuroHz : tremorHz).toFixed(2),
+        1,
+        ds.emdMs,
+        ds.intensityUs,
+        inBurst ? 1 : 0,
+        inBurst ? ds.intensityUs : 0,
+        ds.suspended ? 0.0.toFixed(1) : (ds.targetHv - 0.2).toFixed(1),
+        ds.suspended ? 0 : 1,
+        0,
+        ds.neuromod ? 1 : 0,
+        (!active) ? 1 : 0,
+        ds.paused ? 1 : 0,
+        ds.suspended ? 1 : 0,
+        ds.battMv,
+        ds.battPct,
+        0,
+        Math.round(ds.remSec),
+        (38 + 14 * Math.abs(tremorAcc)).toFixed(1),
+        pwr.toFixed(2),
+        1,
+        ds.suspended || ds.paused ? 0 : ds.muxCh,
+        ds.jitter ? 1 : 0,
+        ds.adapt ? 1 : 0,
+        1,
+        1,
+        inBurst ? 560 : 12,
+        ds.contactOk ? 1 : 0
+      ].join(',');
+      handleIncomingLine(csv);
+    }, 50);
+  }
+
+  function stopDemo() {
+    if (demoTimer) clearInterval(demoTimer);
+    demoTimer = null;
+    if (state.isRecording) stopRecording();
+    state.demoMode = false;
+    state.conn = 'DISCONNECTED';
+    state.deviceName = '';
+    state.deviceId = '';
+    state.fw = '';
+    state.tpnsPattern = 0;
+    state.otaSupported = false;
+    logLine('SYS', 'Demo Mode stopped.');
+    setFeedback('Demo Mode stopped.');
+    renderAll();
+  }
+
+  function handleDemoCommand(cmd) {
+    const ds = demoState;
+    if (!ds) return;
+    if (cmd === 'PING') { handleIncomingLine('PONG'); return; }
+    if (cmd === 'HELP') {
+      handleIncomingLine('CMD: MODE,FES|NEURO|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING');
+      return;
+    }
+    if (cmd === 'PAUSE') { ds.paused = true; ds.pauses++; handleIncomingLine('{"ok":1,"state":"PAUSED"}'); return; }
+    if (cmd === 'SUSPEND') { ds.suspended = true; ds.paused = false; handleIncomingLine('{"ok":1,"state":"SUSPENDED"}'); return; }
+    if (cmd === 'RESUME') {
+      if (ds.remSec <= 0) ds.remSec = 900;
+      ds.paused = false; ds.suspended = false; ds.contactOk = true;
+      handleIncomingLine('{"ok":1,"state":"RUNNING"}');
+      return;
+    }
+    if (cmd === 'MODE,TOGGLE') { ds.neuromod = !ds.neuromod; if (!ds.neuromod) ds.tpnsPat = 0; handleIncomingLine(`{"ok":1,"mode":"${ds.neuromod ? 'NEURO' : 'FES'}","tpnsPat":${ds.tpnsPat}}`); return; }
+    if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
+    if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
+    if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
+    if (cmd.startsWith('MUX,')) {
+      const m = cmd.slice(4);
+      if (m === 'AUTO') { state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"state":"MUX AUTO"}'); }
+      else { state.manualMux = m; ds.muxCh = Math.max(0, MUX_NAMES.indexOf(m)); handleIncomingLine(`{"ok":1,"state":"MUX ${m}"}`); }
+      return;
+    }
+    if (cmd.startsWith('EMD,')) { ds.emdMs = Number(cmd.slice(4)); handleIncomingLine(`{"ok":1,"emdMs":${ds.emdMs}}`); return; }
+    if (cmd.startsWith('INT,')) { ds.intensityUs = Number(cmd.slice(4)); handleIncomingLine(`{"ok":1,"intensityUs":${ds.intensityUs}}`); return; }
+    if (cmd.startsWith('INT_CH,')) {
+      const [, ch, us] = cmd.split(',');
+      const idx = { MED: 1, RAD: 2, ULN: 3 }[ch] || 1;
+      handleIncomingLine(`{"ok":1,"ch":${idx},"us":${Number(us)}}`);
+      return;
+    }
+    if (cmd.startsWith('FREQ,')) { ds.neuroHz = Number(cmd.slice(5)); handleIncomingLine(`{"ok":1,"neuroHz":${ds.neuroHz}}`); return; }
+    if (cmd.startsWith('PHASE,')) { ds.phaseDeg = Number(cmd.slice(6)); handleIncomingLine(`{"ok":1,"phaseDeg":${ds.phaseDeg}}`); return; }
+    if (cmd === 'JITTER,TOGGLE') { ds.jitter = !ds.jitter; handleIncomingLine(`{"ok":1,"jitter":${ds.jitter ? 1 : 0}}`); return; }
+    if (cmd === 'ADAPT,TOGGLE') { ds.adapt = !ds.adapt; handleIncomingLine(`{"ok":1,"adapt":${ds.adapt ? 1 : 0}}`); return; }
+    if (cmd === 'CAL') {
+      setFeedback('Running 10s FFT calibration (simulated)…');
+      setTimeout(() => { if (state.demoMode) handleIncomingLine('{"event":"CAL_DONE","deviceId":"DEMO","peakHz":5.75,"bandPwr":0.94,"neuroHz":6}'); }, 900);
+      return;
+    }
+    if (cmd === 'GET_SUM') {
+      const avg = ds.pwrN ? ds.pwrSum / ds.pwrN : 0;
+      handleIncomingLine(JSON.stringify({
+        sum: 1, deviceId: 'DEMO', activeSec: Math.round(ds.activeSec),
+        avgPwr: Number(avg.toFixed(2)), peakPwr: Number(ds.pwrPeak.toFixed(2)),
+        pauses: ds.pauses, level: tremorLevelFromPower(avg), calHz: 5.75
+      }));
+      return;
+    }
+    if (cmd.startsWith('CURR,')) { ds.currMa = Number(cmd.slice(5)); handleIncomingLine(`{"ok":1,"currMa":${ds.currMa.toFixed(1)},"dac":1}`); return; }
+    if (cmd.startsWith('HV,')) { ds.targetHv = Number(cmd.slice(3)); handleIncomingLine(`{"ok":1,"targetHv":${ds.targetHv.toFixed(1)},"dac":1}`); return; }
+    if (cmd === 'OPENLEAD,TOGGLE') { ds.openLeadGuard = !ds.openLeadGuard; handleIncomingLine(`{"ok":1,"openLeadGuard":${ds.openLeadGuard ? 1 : 0}}`); return; }
+    if (cmd === 'GET') {
+      handleIncomingLine(JSON.stringify({
+        fw: 'V8.6.0-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
+        emdMs: ds.emdMs, intensityUs: ds.intensityUs, neuroHz: ds.neuroHz,
+        phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat, dac: 1, adc: 1,
+        currMa: ds.currMa, targetHv: ds.targetHv, openLeadGuard: ds.openLeadGuard ? 1 : 0
+      }));
+    }
+  }
+
+  // ---- DOM Helpers ----
+  const $ = (id) => document.getElementById(id);
+
+  function setFeedback(msg) {
+    state.lastMsg = msg;
+    $('feedbackMsg').textContent = msg;
+  }
+
+  function logLine(kind, text) {
+    const box = $('consoleBox');
+    const div = document.createElement('div');
+    div.className = 'log-line';
+    const d = new Date();
+    const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    const cls = kind === 'TX' ? 'log-tx' : kind === 'RX' ? 'log-rx' : kind === 'ERR' ? 'log-err' : 'log-sys';
+    div.innerHTML = `<span class="log-ts">${ts}</span><span class="${cls}">[${kind}]</span> `;
+    div.appendChild(document.createTextNode(text));
+    box.appendChild(div);
+    while (box.childElementCount > MAX_CONSOLE_LINES) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openComfortModal() {
+    state.comfortSelected = 4;
+    updateComfortBtns();
+    $('comfortModal').classList.remove('hidden');
+  }
+  function closeComfortModal() { $('comfortModal').classList.add('hidden'); }
+  function updateComfortBtns() {
+    document.querySelectorAll('#rateBtns .rate-btn').forEach((btn) => {
+      const s = Number(btn.dataset.score);
+      btn.className = s === state.comfortSelected ? 'rate-btn btn-active' : 'rate-btn';
+    });
+  }
+
+  // ---- Banner State ----
+  function getBanner() {
+    const l = state.latest;
+    if (state.conn === 'CONNECTING') return ['CONNECTING', '#38BDF8'];
+    if (state.conn !== 'CONNECTED') return ['DISCONNECTED', '#64748B'];
+    if (l.chgState >= 1) return [l.chgState === 2 ? 'CHARGED FULL' : 'CHARGING (HV OFF)', '#22C55E'];
+    if (l.fault) return ['FAULT LATCHED', '#EF4444'];
+    if (l.suspended) return ['SUSPENDED (HV OFF)', '#FB923C'];
+    if (l.paused) return ['PAUSED', '#F59E0B'];
+    if (l.standby) return ['STANDBY', '#38BDF8'];
+    return ['ACTIVE', '#22C55E'];
+  }
+
+  // ---- Rendering ----
+  function renderAll() {
+    const connected = state.conn === 'CONNECTED';
+    $('appSubtitle').textContent = state.deviceName
+      ? (state.fw ? `${state.deviceName} • ${state.fw}` : state.deviceName)
+      : 'ESP32-S3 Web Bluetooth Companion';
+    $('deviceIdTag').textContent = state.deviceId ? `Device ID: ${state.deviceId}` : '';
+
+    $('demoBtn').textContent = state.demoMode ? 'Exit Demo' : 'Demo Mode';
+    $('demoBtn').className = state.demoMode ? 'btn-teal btn-sm' : 'btn-outline btn-sm';
+    $('syncBtn').disabled = !connected;
+    $('connectBtn').classList.toggle('hidden', connected);
+    $('connectBtn').disabled = state.conn === 'CONNECTING';
+    $('connectBtn').textContent = state.conn === 'CONNECTING' ? 'Linking…' : 'Connect';
+    $('disconnectBtn').classList.toggle('hidden', !connected);
+    $('trendSyncBtn').disabled = !connected;
+
+    // Controls enablement
+    ['pauseBtn', 'suspendBtn', 'modeToggleBtn', 'intSlider', 'intIncBtn', 'intDecBtn',
+     'emdSlider', 'emdIncBtn', 'emdDecBtn', 'freqSlider', 'freqIncBtn', 'freqDecBtn',
+     'tpns2Btn', 'tpns3Btn', 'tpnsPhaseBtn', 'phaseSlider', 'phaseIncBtn', 'phaseDecBtn',
+     'jitterBtn', 'adaptBtn', 'calBtn', 'sumBtn', 'medSlider', 'radSlider', 'ulnSlider',
+     'currSlider', 'currIncBtn', 'currDecBtn', 'hvSlider', 'hvIncBtn', 'hvDecBtn',
+     'openLeadBtn', 'cmdInput', 'cmdSendBtn'].forEach((id) => {
+      const el = $(id);
+      if (el) el.disabled = !connected;
+    });
+    document.querySelectorAll('.mux-btn, .phase-preset, .nerve-inc, .nerve-dec, .quick-cmd').forEach((b) => {
+      b.disabled = !connected;
+    });
+
+    $('recordBtn').disabled = !connected && !state.isRecording;
+    $('recTabBtn').disabled = !connected && !state.isRecording;
+
+    renderLiveUpdate();
+    renderTuning();
+    renderOta();
+    renderTrends();
+    renderRecordings();
+    renderAlerts();
+  }
+
+  function renderAlerts() {
+    const show = Boolean(state.lastError);
+    $('faultAlertBanner').classList.toggle('hidden', !show);
+    $('faultAlertText').textContent = state.lastError;
+  }
+
+  function renderLiveUpdate() {
+    const connected = state.conn === 'CONNECTED';
+    const l = state.latest;
+    const [label, color] = getBanner();
+    $('statusDot').style.background = color;
+    $('statusLabel').textContent = label;
+    $('statusLabel').style.color = color;
+
+    if (connected) {
+      const modeName = !l.neuromodMode
+        ? 'FES Tremor'
+        : state.tpnsPattern === 4 ? 'TPNS Phase Alt'
+        : state.tpnsPattern === 3 ? 'TPNS 3-Ch'
+        : state.tpnsPattern === 2 ? 'TPNS 2-Ch'
+        : `NEURO ${state.neuroFreqHz} Hz`;
+      const lockStr = l.locked ? 'SPLL Locked' : 'Unlocked';
+      $('statusSub').textContent = `${modeName} • ${lockStr}`;
+
+      $('battRow').classList.remove('hidden');
+      const hasGauge = l.battPct >= 0 && l.battMv > 0;
+      const bColor = l.chgState === 2 ? '#22C55E'
+        : l.chgState === 1 ? '#F59E0B'
+        : hasGauge && l.battPct <= 20 ? '#EF4444'
+        : hasGauge && l.battPct <= 35 ? '#F59E0B'
+        : '#CBD5E1';
+      $('battIcon').textContent = l.chgState >= 1 ? '⚡' : '🔋';
+      $('battText').style.color = bColor;
+      $('battText').textContent = l.chgState === 2 && hasGauge
+        ? `Battery Full • ${l.battPct}% (${(l.battMv / 1000).toFixed(2)} V)`
+        : l.chgState === 2 ? 'USB Power • Full'
+        : l.chgState === 1 && hasGauge ? `Charging • ${l.battPct}% (${(l.battMv / 1000).toFixed(2)} V)`
+        : l.chgState === 1 ? 'USB Charging'
+        : hasGauge ? `Battery ${l.battPct}% (${(l.battMv / 1000).toFixed(2)} V)`
+        : 'On Battery';
+
+      $('timerBox').classList.remove('hidden');
+      $('timerValue').textContent = formatMMSS(l.sessionRemSec);
+      const expired = l.sessionRemSec <= 0;
+      $('timerValue').style.color = expired ? '#EF4444'
+        : l.paused ? '#F59E0B'
+        : (l.suspended || l.fault || l.chgState >= 1) ? '#94A3B8'
+        : l.sessionRemSec <= 120 ? '#F59E0B' : '#F8FAFC';
+      $('timerLabel').textContent = expired ? 'SESSION COMPLETE • RESUME TO RESET'
+        : l.paused ? 'SESSION PAUSED (TIME HELD)'
+        : l.suspended ? 'SESSION HELD (HV SUSPENDED)'
+        : (l.fault || l.chgState >= 1) ? 'SESSION TIMER STOPPED'
+        : 'SESSION TIME REMAINING';
+    } else {
+      $('statusSub').textContent = 'Tap Connect to link with Tremor-S3';
+      $('battRow').classList.add('hidden');
+      $('timerBox').classList.add('hidden');
+    }
+
+    // Record button state
+    const recTxt = state.isRecording ? `■ Stop (${Math.max(0, state.recRows.length - 1)})` : '● Record CSV';
+    const recCls = state.isRecording ? 'btn-danger' : 'btn-muted';
+    $('recordBtn').textContent = recTxt;
+    $('recordBtn').className = recCls;
+    $('recTabBtn').textContent = recTxt;
+    $('recTabBtn').className = recCls + ' btn-sm';
+    if (state.isRecording) {
+      $('activeRecNote').classList.remove('hidden');
+      $('activeRecNote').textContent = `Recording live to ${state.recName} (${Math.max(0, state.recRows.length - 1)} samples)…`;
+    } else {
+      $('activeRecNote').classList.add('hidden');
+    }
+
+    // Pause / Suspend / Mode buttons
+    const canResume = l.paused || l.suspended;
+    $('pauseBtn').textContent = l.suspended ? '▶ Resume HV' : l.paused ? '▶ Resume' : '⏸ Pause';
+    $('pauseBtn').className = (canResume ? 'btn-active' : 'btn-paused') + ' btn-lg';
+    $('pauseBtn').disabled = !connected || l.fault;
+    $('suspendBtn').textContent = l.suspended ? '⏻ Suspended' : '⏻ Suspend HV';
+    $('suspendBtn').disabled = !connected || l.suspended || l.fault;
+    $('modeToggleBtn').textContent = l.neuromodMode
+      ? `⇄ Mode: NEURO ${state.neuroFreqHz} Hz → Switch to FES`
+      : '⇄ Mode: FES Tremor → Switch to NEURO';
+
+    // KPIs
+    $('kpiHz').textContent = `${l.trackedHz.toFixed(2)} Hz`;
+    $('kpiAcc').textContent = `${l.tremorAcc.toFixed(2)} m/s²`;
+    $('kpiPulse').textContent = `${l.activePulseWidthUs} µs`;
+    $('kpiHv').textContent = `${l.hvBusVolts.toFixed(1)} V`;
+    $('kpiGyro').textContent = `${l.gyroMag.toFixed(1)} °/s`;
+    $('kpiPwr').textContent = l.bandPwr.toFixed(2);
+
+    // Conditional EMD vs Frequency row
+    const showFreq = l.neuromodMode && state.tpnsPattern !== 4;
+    $('emdRow').classList.toggle('hidden', showFreq);
+    $('freqRow').classList.toggle('hidden', !showFreq);
+
+    // TPNS card visibility
+    const showTpns = state.demoMode || /TPNS|V8\.[456]/i.test(state.fw) || l.muxCh > 0 || l.jitterOn || l.adaptOn;
+    $('tpnsCard').classList.toggle('hidden', !showTpns);
+    if (showTpns) {
+      $('tpnsMeta').textContent = `Ch: ${MUX_NAMES[l.muxCh] || 'OFF'} • Pwr: ${l.bandPwr.toFixed(2)}`;
+      $('tpns2Btn').className = state.tpnsPattern === 2 ? 'btn-teal' : '';
+      $('tpns3Btn').className = state.tpnsPattern === 3 ? 'btn-teal' : '';
+      $('tpnsPhaseBtn').className = state.tpnsPattern === 4 ? 'btn-teal' : '';
+      $('jitterBtn').textContent = l.jitterOn ? 'Jitter: ON' : 'Jitter: OFF';
+      $('jitterBtn').className = l.jitterOn ? 'btn-teal' : '';
+      $('adaptBtn').textContent = l.adaptOn ? 'Adapt: ON' : 'Adapt: OFF';
+      $('adaptBtn').className = l.adaptOn ? 'btn-teal' : '';
+    }
+
+    // Rev D/E card visibility (auto-shown when DAC or ADC detected)
+    const showRevE = l.dacPresent || l.adcPresent;
+    $('revECard').classList.toggle('hidden', !showRevE);
+    if (showRevE) {
+      const chips = [];
+      if (l.dacPresent) chips.push('MCP4728');
+      if (l.adcPresent) chips.push('ADS1015');
+      $('revEChips').textContent = chips.join(' + ');
+      $('dacCurrRow').classList.toggle('hidden', !l.dacPresent);
+      $('dacHvRow').classList.toggle('hidden', !l.dacPresent);
+      $('adcRow').classList.toggle('hidden', !l.adcPresent);
+      if (l.dacPresent) {
+        $('hvTrimVal').textContent = `${Math.round(state.targetHvVolts)} V (live ${l.hvBusVolts.toFixed(1)} V)`;
+      }
+      if (l.adcPresent) {
+        const cColor = l.contactOk ? '#22C55E' : '#EF4444';
+        $('contactDot').style.background = cColor;
+        $('contactText').style.color = cColor;
+        $('contactText').textContent = l.contactOk
+          ? `Contact OK (${Math.round(l.senseTapMv)} mV)`
+          : `OPEN LEAD (${Math.round(l.senseTapMv)} mV)`;
+        $('openLeadBtn').textContent = state.openLeadGuard ? 'Guard: ON' : 'Guard: OFF';
+        $('openLeadBtn').className = (state.openLeadGuard ? 'btn-teal' : '') + ' btn-sm';
+      }
+    }
+
+    drawLiveCanvas();
+  }
+
+  function renderTuning() {
+    const l = state.latest;
+    if (document.activeElement !== $('intSlider')) {
+      $('intSlider').value = Math.max(20, Math.min(500, l.intensityLimitUs || 100));
+    }
+    $('intVal').textContent = `${$('intSlider').value} µs`;
+    if (document.activeElement !== $('emdSlider')) {
+      $('emdSlider').value = Math.max(10, Math.min(120, l.emdMs || 45));
+    }
+    $('emdVal').textContent = `${$('emdSlider').value} ms`;
+    if (document.activeElement !== $('freqSlider')) {
+      $('freqSlider').value = Math.max(5, Math.min(20, state.neuroFreqHz || 10));
+    }
+    $('freqVal').textContent = `${$('freqSlider').value} Hz`;
+    if (document.activeElement !== $('phaseSlider')) {
+      $('phaseSlider').value = Math.max(0, Math.min(345, Math.round(state.fesPhaseDeg / 15) * 15));
+    }
+    $('phaseVal').textContent = `${state.fesPhaseDeg}°`;
+    document.querySelectorAll('.phase-preset').forEach((b) => {
+      b.className = Number(b.dataset.deg) === state.fesPhaseDeg ? 'phase-preset btn-teal' : 'phase-preset';
+    });
+    document.querySelectorAll('.mux-btn').forEach((b) => {
+      b.className = b.dataset.mux === state.manualMux ? 'mux-btn btn-teal' : 'mux-btn';
+    });
+    if (document.activeElement !== $('currSlider')) {
+      $('currSlider').value = state.targetCurrentMa.toFixed(1);
+    }
+    $('currVal').textContent = `${Number($('currSlider').value).toFixed(1)} mA`;
+    if (document.activeElement !== $('hvSlider')) {
+      $('hvSlider').value = Math.round(state.targetHvVolts);
+    }
+    $('medVal').textContent = `${state.nerveUs.MED} µs`;
+    $('radVal').textContent = `${state.nerveUs.RAD} µs`;
+    $('ulnVal').textContent = `${state.nerveUs.ULN} µs`;
+    $('medSlider').value = state.nerveUs.MED;
+    $('radSlider').value = state.nerveUs.RAD;
+    $('ulnSlider').value = state.nerveUs.ULN;
+  }
+
+  function renderOta() {
+    $('otaSection').classList.toggle('hidden', !state.otaSupported);
+    $('otaPickBtn').disabled = state.conn !== 'CONNECTED' || state.otaActive;
+    $('otaPickBtn').classList.toggle('hidden', state.otaActive);
+    $('otaProgressWrap').classList.toggle('hidden', !state.otaActive);
+    $('otaPctText').textContent = `${state.otaPct}%`;
+    $('otaBar').style.width = `${state.otaPct}%`;
+  }
+
+  function renderTrends() {
+    drawTrendCanvas();
+    const listEl = $('trendList');
+    const recent = state.history.slice().sort((a, b) => b.timestampMs - a.timestampMs).slice(0, 5);
+    if (recent.length === 0) {
+      listEl.innerHTML = '<div class="muted">No session summaries saved yet. Tap Sync while connected or Rate 1–5 after a session.</div>';
+      return;
+    }
+    listEl.innerHTML = recent.map((e) => {
+      const dt = new Date(e.timestampMs);
+      const dStr = dt.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const mins = Math.ceil((e.activeSec || 0) / 60);
+      const comfort = e.comfortRating ? ` • Comfort ${e.comfortRating}/5` : '';
+      return `<div class="hist-row"><span class="hist-date">${dStr}${e.deviceId ? ' (' + e.deviceId + ')' : ''}</span><span class="hist-meta">Lv ${e.tremorLevel}/4 • ${mins}m • avg ${Number(e.avgPwr || 0).toFixed(2)}${comfort}</span></div>`;
+    }).join('');
+  }
+
+  function renderRecordings() {
+    $('recCount').textContent = state.recordings.length;
+    const container = $('recordingsList');
+    if (state.recordings.length === 0) {
+      container.innerHTML = '<div class="muted">No CSV recordings captured in this browser session yet. Stop a recording to auto-download it and list it here for re-download.</div>';
+      return;
+    }
+    container.innerHTML = '';
+    state.recordings.forEach((rec, idx) => {
+      const item = document.createElement('div');
+      item.className = 'rec-item';
+      const kb = (rec.sizeBytes / 1024).toFixed(1);
+      item.innerHTML = `<div><div class="rec-name"></div><div class="rec-meta">${rec.sampleCount} samples • ${kb} KB</div></div><div class="btn-row-tight" style="flex:0 0 auto;"></div>`;
+      item.querySelector('.rec-name').textContent = rec.name;
+      const btns = item.querySelector('.btn-row-tight');
+      const dl = document.createElement('button');
+      dl.className = 'btn-primary btn-sm';
+      dl.textContent = 'Download';
+      dl.onclick = () => triggerDownload(rec.url, rec.name);
+      const del = document.createElement('button');
+      del.className = 'btn-outline btn-sm';
+      del.textContent = 'Delete';
+      del.onclick = () => {
+        URL.revokeObjectURL(rec.url);
+        state.recordings.splice(idx, 1);
+        renderRecordings();
+      };
+      btns.append(dl, del);
+      container.appendChild(item);
+    });
+  }
+
+  // ---- DPR-Aware Canvas Drawing ----
+  function prepCanvas(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(10, Math.round(rect.width));
+    const h = Math.max(10, Math.round(rect.height));
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx, w, h };
+  }
+
+  function drawLiveCanvas() {
+    const canvas = $('liveCanvas');
+    if (!canvas.offsetParent) return;
+    const { ctx, w, h } = prepCanvas(canvas);
+    const samples = state.samples;
+
+    // Grid lines
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      const y = (h / 4) * i;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    // Zero baseline
+    const midY = h / 2;
+    ctx.strokeStyle = '#334155';
+    ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(w, midY); ctx.stroke();
+
+    if (samples.length < 2) {
+      ctx.fillStyle = '#475569';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Waiting for 20 Hz telemetry…', w / 2, midY - 6);
+      return;
+    }
+
+    const maxAcc = Math.max(2.0, ...samples.map((s) => Math.abs(s.tremorAcc))) * 1.12;
+    const stepX = w / (MAX_GRAPH_SAMPLES - 1);
+    const startIdx = MAX_GRAPH_SAMPLES - samples.length;
+
+    // Stimulation bars (amber)
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+    for (let i = 0; i < samples.length; i++) {
+      const pw = samples[i].activePulseWidthUs;
+      if (pw > 0) {
+        const x = (startIdx + i) * stepX;
+        const barH = Math.min(h * 0.42, (pw / 500) * h * 0.42);
+        ctx.fillRect(x - 1, h - barH, Math.max(2, stepX * 0.7), barH);
+      }
+    }
+
+    // Tremor waveform (cyan)
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < samples.length; i++) {
+      const x = (startIdx + i) * stepX;
+      const y = midY - (samples[i].tremorAcc / maxAcc) * (h * 0.43);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawTrendCanvas() {
+    const canvas = $('trendCanvas');
+    if (!canvas.offsetParent) return;
+    const { ctx, w, h } = prepCanvas(canvas);
+    const padL = 28, padR = 14, padT = 14, padB = 18;
+    const pw = Math.max(10, w - padL - padR);
+    const ph = Math.max(10, h - padT - padB);
+
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let lvl = 0; lvl <= 4; lvl++) {
+      const y = padT + ph * (1 - lvl / 4);
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(String(lvl), padL - 6, y);
+    }
+
+    const plot = state.history.slice(-14);
+    if (plot.length === 0) return;
+
+    const xFor = (i) => plot.length > 1 ? padL + (i / (plot.length - 1)) * pw : padL + pw / 2;
+
+    if (plot.length > 1) {
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      plot.forEach((e, i) => {
+        const y = padT + ph * (1 - Math.max(0, Math.min(4, e.tremorLevel || 0)) / 4);
+        if (i === 0) ctx.moveTo(xFor(i), y); else ctx.lineTo(xFor(i), y);
+      });
+      ctx.stroke();
+    }
+
+    plot.forEach((e, i) => {
+      const x = xFor(i);
+      const yT = padT + ph * (1 - Math.max(0, Math.min(4, e.tremorLevel || 0)) / 4);
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath(); ctx.arc(x, yT, 4, 0, Math.PI * 2); ctx.fill();
+
+      if (e.comfortRating >= 1 && e.comfortRating <= 5) {
+        const yC = padT + ph * (1 - (e.comfortRating - 1) / 4);
+        ctx.fillStyle = '#22C55E';
+        ctx.beginPath(); ctx.arc(x, yC, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+  }
+
+  // ---- Wire Events ----
+  if (!navigator.bluetooth || !window.isSecureContext) {
+    $('bleCompatBanner').classList.remove('hidden');
+  }
+
+  $('connectBtn').onclick = connectBle;
+  $('disconnectBtn').onclick = disconnectBle;
+  $('syncBtn').onclick = () => sendCommand('GET');
+  $('demoBtn').onclick = () => state.demoMode ? stopDemo() : startDemo();
+
+  $('tabDashBtn').onclick = () => {
+    $('tabDashBtn').classList.add('active'); $('tabRecBtn').classList.remove('active');
+    $('tabDash').classList.remove('hidden'); $('tabRec').classList.add('hidden');
+    drawLiveCanvas(); drawTrendCanvas();
+  };
+  $('tabRecBtn').onclick = () => {
+    $('tabRecBtn').classList.add('active'); $('tabDashBtn').classList.remove('active');
+    $('tabRec').classList.remove('hidden'); $('tabDash').classList.add('hidden');
+  };
+
+  $('recordBtn').onclick = () => state.isRecording ? stopRecording() : startRecording();
+  $('recTabBtn').onclick = () => state.isRecording ? stopRecording() : startRecording();
+
+  $('pauseBtn').onclick = () => sendCommand((state.latest.paused || state.latest.suspended) ? 'RESUME' : 'PAUSE');
+  $('suspendBtn').onclick = () => sendCommand('SUSPEND');
+  $('modeToggleBtn').onclick = () => sendCommand('MODE,TOGGLE');
+
+  // Helper to wire slider + +/- step buttons cleanly
+  function bindRange(sliderId, decId, incId, valId, formatFn, sendFn, clampMin, clampMax, step) {
+    const sl = $(sliderId);
+    sl.addEventListener('input', () => { $(valId).textContent = formatFn(Number(sl.value)); });
+    sl.addEventListener('change', () => sendFn(Number(sl.value)));
+    const nudge = (delta) => {
+      const next = Math.max(clampMin, Math.min(clampMax, Number((Number(sl.value) + delta).toFixed(2))));
+      sl.value = next;
+      $(valId).textContent = formatFn(next);
+      sendFn(next);
+    };
+    if (decId) $(decId).onclick = () => nudge(-step);
+    if (incId) $(incId).onclick = () => nudge(step);
+  }
+
+  bindRange('intSlider', 'intDecBtn', 'intIncBtn', 'intVal', (v) => `${v} µs`, (v) => sendCommand(`INT,${Math.round(v)}`), 20, 500, 10);
+  bindRange('emdSlider', 'emdDecBtn', 'emdIncBtn', 'emdVal', (v) => `${v} ms`, (v) => sendCommand(`EMD,${Math.round(v)}`), 10, 120, 5);
+  bindRange('freqSlider', 'freqDecBtn', 'freqIncBtn', 'freqVal', (v) => `${v} Hz`, (v) => { state.neuroFreqHz = Math.round(v); sendCommand(`FREQ,${Math.round(v)}`); }, 5, 20, 1);
+  bindRange('phaseSlider', 'phaseDecBtn', 'phaseIncBtn', 'phaseVal', (v) => `${v}°`, (v) => { state.fesPhaseDeg = Math.round(v); sendCommand(`PHASE,${Math.round(v)}`); renderTuning(); }, 0, 345, 15);
+  bindRange('currSlider', 'currDecBtn', 'currIncBtn', 'currVal', (v) => `${v.toFixed(1)} mA`, (v) => { state.targetCurrentMa = v; sendCommand(`CURR,${v.toFixed(1)}`); }, 0.5, 10.0, 0.5);
+  bindRange('hvSlider', 'hvDecBtn', 'hvIncBtn', 'hvTrimVal', (v) => `${Math.round(v)} V (live ${state.latest.hvBusVolts.toFixed(1)} V)`, (v) => { state.targetHvVolts = Math.round(v); sendCommand(`HV,${Math.round(v)}`); }, 74, 80, 1);
+
+  $('openLeadBtn').onclick = () => sendCommand('OPENLEAD,TOGGLE');
+
+  $('tpns2Btn').onclick = () => sendCommand('MODE,TPNS2');
+  $('tpns3Btn').onclick = () => sendCommand('MODE,TPNS3');
+  $('tpnsPhaseBtn').onclick = () => sendCommand('MODE,TPNS_PHASE');
+  $('jitterBtn').onclick = () => sendCommand('JITTER,TOGGLE');
+  $('adaptBtn').onclick = () => sendCommand('ADAPT,TOGGLE');
+  $('calBtn').onclick = () => sendCommand('CAL');
+  $('sumBtn').onclick = () => sendCommand('GET_SUM');
+  $('trendSyncBtn').onclick = () => sendCommand('GET_SUM');
+  $('trendRateBtn').onclick = openComfortModal;
+
+  document.querySelectorAll('.mux-btn').forEach((b) => {
+    b.onclick = () => {
+      state.manualMux = b.dataset.mux;
+      sendCommand(`MUX,${b.dataset.mux}`);
+      renderTuning();
+    };
+  });
+  document.querySelectorAll('.phase-preset').forEach((b) => {
+    b.onclick = () => {
+      const deg = Number(b.dataset.deg);
+      state.fesPhaseDeg = deg;
+      sendCommand(`PHASE,${deg}`);
+      renderTuning();
+    };
+  });
+
+  ['MED', 'RAD', 'ULN'].forEach((ch) => {
+    const key = ch.toLowerCase();
+    const sl = $(`${key}Slider`);
+    sl.addEventListener('input', () => { $(`${key}Val`).textContent = `${sl.value} µs`; });
+    sl.addEventListener('change', () => {
+      state.nerveUs[ch] = Number(sl.value);
+      sendCommand(`INT_CH,${ch},${sl.value}`);
+    });
+  });
+  document.querySelectorAll('.nerve-dec').forEach((b) => {
+    b.onclick = () => {
+      const ch = b.dataset.ch;
+      const next = Math.max(20, state.nerveUs[ch] - 10);
+      state.nerveUs[ch] = next;
+      sendCommand(`INT_CH,${ch},${next}`);
+      renderTuning();
+    };
+  });
+  document.querySelectorAll('.nerve-inc').forEach((b) => {
+    b.onclick = () => {
+      const ch = b.dataset.ch;
+      const next = Math.min(500, state.nerveUs[ch] + 10);
+      state.nerveUs[ch] = next;
+      sendCommand(`INT_CH,${ch},${next}`);
+      renderTuning();
+    };
+  });
+
+  // OTA
+  $('otaPickBtn').onclick = () => $('otaFileInput').click();
+  $('otaFileInput').onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) startOta(file);
+  };
+  $('otaCancelBtn').onclick = () => abortOta(false);
+
+  // History JSON export / clear
+  $('exportHistBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(state.history, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, `tremor_history_${makeStamp()}.json`);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  $('clearHistBtn').onclick = () => {
+    if (state.history.length === 0) return;
+    if (confirm('Clear all saved session trend history from this browser?')) {
+      saveHistory([]);
+      renderTrends();
+      setFeedback('Session trend history cleared.');
+    }
+  };
+
+  // Comfort Modal
+  document.querySelectorAll('#rateBtns .rate-btn').forEach((btn) => {
+    btn.onclick = () => { state.comfortSelected = Number(btn.dataset.score); updateComfortBtns(); };
+  });
+  $('comfortSkipBtn').onclick = closeComfortModal;
+  $('comfortSaveBtn').onclick = () => { updateLatestComfortRating(state.comfortSelected); closeComfortModal(); };
+
+  // Console
+  $('clearLogBtn').onclick = () => { $('consoleBox').innerHTML = ''; };
+  document.querySelectorAll('.quick-cmd').forEach((b) => {
+    b.onclick = () => sendCommand(b.dataset.cmd);
+  });
+  $('cmdForm').onsubmit = (e) => {
+    e.preventDefault();
+    const val = $('cmdInput').value.trim();
+    if (!val) return;
+    sendCommand(val);
+    $('cmdInput').value = '';
+  };
+
+  // Keep canvases sharp on window resize
+  window.addEventListener('resize', () => {
+    drawLiveCanvas();
+    drawTrendCanvas();
+  });
+
+  // Expose pure parser helpers for optional automated tests
+  window.__tremorHelpers = { CSV_HEADER, parseCsvLine, toCsvRow, extractDeviceIdFromName, formatMMSS, tremorLevelFromPower };
+
+  // Initial paint
+  renderAll();
+})();
+</script>
+</body>
+</html>
