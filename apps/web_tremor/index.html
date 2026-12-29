@@ -697,7 +697,12 @@
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">Live Diagnostics (20 Hz)</h2>
-            <span class="card-meta">Cyan: Tremor m/s² • Amber: Stim µs</span>
+            <span class="card-meta" style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+              <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:50%; background:#38BDF8; display:inline-block;"></span>Tremor m/s²</span>
+              <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#F59E0B; display:inline-block;"></span>MED</span>
+              <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#EC4899; display:inline-block;"></span>RAD</span>
+              <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#22C55E; display:inline-block;"></span>ULN</span>
+            </span>
           </div>
           <div class="canvas-wrap">
             <canvas id="liveCanvas"></canvas>
@@ -2197,11 +2202,16 @@
     const stepX = w / (MAX_GRAPH_SAMPLES - 1);
     const startIdx = MAX_GRAPH_SAMPLES - samples.length;
 
-    // Stimulation bars (amber)
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+    // Stimulation bars color-coded by active mux channel (MED=Amber, RAD=Pink, ULN=Green)
     for (let i = 0; i < samples.length; i++) {
       const pw = samples[i].activePulseWidthUs;
       if (pw > 0) {
+        const ch = samples[i].muxCh;
+        ctx.fillStyle = ch === 2
+          ? 'rgba(236, 72, 153, 0.58)'
+          : ch === 3
+          ? 'rgba(34, 197, 94, 0.55)'
+          : 'rgba(245, 158, 11, 0.55)';
         const x = (startIdx + i) * stepX;
         const barH = Math.min(h * 0.42, (pw / 500) * h * 0.42);
         ctx.fillRect(x - 1, h - barH, Math.max(2, stepX * 0.7), barH);
