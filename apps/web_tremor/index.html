@@ -259,6 +259,7 @@
     color: var(--text);
   }
   .btn-outline:hover:not(:disabled) { background: rgba(255,255,255,0.05); }
+  .is-disabled { opacity: 0.42; }
   .btn-muted {
     background: var(--btn-muted);
     color: var(--text);
@@ -843,7 +844,12 @@
             <button id="pauseBtn" class="btn-paused btn-lg" disabled>⏸ Pause</button>
             <button id="suspendBtn" class="btn-suspend btn-lg" disabled>⏻ Suspend HV</button>
           </div>
-          <button id="modeToggleBtn" class="btn-outline btn-lg btn-full" disabled>⇄ Mode: FES Tremor → Switch to NEURO</button>
+          <div class="sub-label">Therapy Mode</div>
+          <div class="btn-row" id="modeRow">
+            <button id="modeFesBtn" class="btn-outline" disabled>FES</button>
+            <button id="modeNeuroBtn" class="btn-outline" disabled>NEURO (1-Ch)</button>
+            <button id="modeTpnsBtn" class="btn-outline hidden" disabled>TPNS</button>
+          </div>
         </section>
 
         <!-- 5. INTENSITY & EMD / FREQUENCY TUNING -->
@@ -933,10 +939,13 @@
             <span class="card-meta teal" id="tpnsMeta">Ch: OFF • Pwr: 0.00</span>
           </div>
 
-          <div class="btn-row-tight">
-            <button id="tpns2Btn" disabled>TPNS 2-Ch</button>
-            <button id="tpns3Btn" disabled>TPNS 3-Ch</button>
-            <button id="tpnsPhaseBtn" disabled>Phase Alt</button>
+          <div id="tpnsPatternSection" class="stack-sm hidden">
+            <div class="sub-label">TPNS Channel Pattern</div>
+            <div class="btn-row-tight">
+              <button id="tpns2Btn" disabled>2-Ch MED↔RAD</button>
+              <button id="tpns3Btn" disabled>3-Ch Rotate</button>
+              <button id="tpnsPhaseBtn" disabled>Phase Alt</button>
+            </div>
           </div>
 
           <div class="sub-label">Manual Bench MUX Override</div>
@@ -948,22 +957,24 @@
             <button class="mux-btn" data-mux="OFF" disabled>OFF</button>
           </div>
 
-          <div class="sub-label">Phase Offset (0°–359° • FES &amp; Phase Alt)</div>
-          <div class="btn-row-tight">
-            <button class="phase-preset" data-deg="0" disabled>0°</button>
-            <button class="phase-preset" data-deg="90" disabled>90°</button>
-            <button class="phase-preset" data-deg="180" disabled>180°</button>
-            <button class="phase-preset" data-deg="270" disabled>270°</button>
-          </div>
-          <div class="tune-row">
-            <div class="tune-head">
-              <span class="tune-label">Phase Angle</span>
-              <span class="tune-val" id="phaseVal">270°</span>
+          <div id="phaseSection" class="stack-sm">
+            <div class="sub-label">Phase Offset (0°–359° • FES &amp; Phase Alt)</div>
+            <div class="btn-row-tight">
+              <button class="phase-preset" data-deg="0" disabled>0°</button>
+              <button class="phase-preset" data-deg="90" disabled>90°</button>
+              <button class="phase-preset" data-deg="180" disabled>180°</button>
+              <button class="phase-preset" data-deg="270" disabled>270°</button>
             </div>
-            <div class="tune-ctrl">
-              <button class="step-btn" id="phaseDecBtn" disabled>−</button>
-              <input type="range" id="phaseSlider" class="teal" min="0" max="345" step="15" value="270" disabled>
-              <button class="step-btn" id="phaseIncBtn" disabled>+</button>
+            <div class="tune-row">
+              <div class="tune-head">
+                <span class="tune-label">Phase Angle</span>
+                <span class="tune-val" id="phaseVal">270°</span>
+              </div>
+              <div class="tune-ctrl">
+                <button class="step-btn" id="phaseDecBtn" disabled>−</button>
+                <input type="range" id="phaseSlider" class="teal" min="0" max="345" step="15" value="270" disabled>
+                <button class="step-btn" id="phaseIncBtn" disabled>+</button>
+              </div>
             </div>
           </div>
 
@@ -977,30 +988,32 @@
             <button id="sumBtn" class="btn-outline btn-sm" disabled>Summary (GET_SUM)</button>
           </div>
 
-          <div class="divider"></div>
-          <div class="sub-label">Per-Nerve Comfort Ceilings</div>
-          <div class="tune-row">
-            <div class="tune-head"><span class="tune-label">Median (MED)</span><span class="tune-val" id="medVal">100 µs</span></div>
-            <div class="tune-ctrl">
-              <button class="step-btn nerve-dec" data-ch="MED" disabled>−</button>
-              <input type="range" id="medSlider" min="20" max="500" step="10" value="100" disabled>
-              <button class="step-btn nerve-inc" data-ch="MED" disabled>+</button>
+          <div id="perNerveSection" class="stack-sm hidden">
+            <div class="divider"></div>
+            <div class="sub-label">Per-Nerve Comfort Ceilings</div>
+            <div class="tune-row" id="medRow">
+              <div class="tune-head"><span class="tune-label">Median (MED)</span><span class="tune-val" id="medVal">100 µs</span></div>
+              <div class="tune-ctrl">
+                <button class="step-btn nerve-dec" data-ch="MED" disabled>−</button>
+                <input type="range" id="medSlider" min="20" max="500" step="10" value="100" disabled>
+                <button class="step-btn nerve-inc" data-ch="MED" disabled>+</button>
+              </div>
             </div>
-          </div>
-          <div class="tune-row">
-            <div class="tune-head"><span class="tune-label">Radial (RAD)</span><span class="tune-val" id="radVal">100 µs</span></div>
-            <div class="tune-ctrl">
-              <button class="step-btn nerve-dec" data-ch="RAD" disabled>−</button>
-              <input type="range" id="radSlider" min="20" max="500" step="10" value="100" disabled>
-              <button class="step-btn nerve-inc" data-ch="RAD" disabled>+</button>
+            <div class="tune-row" id="radRow">
+              <div class="tune-head"><span class="tune-label">Radial (RAD)</span><span class="tune-val" id="radVal">100 µs</span></div>
+              <div class="tune-ctrl">
+                <button class="step-btn nerve-dec" data-ch="RAD" disabled>−</button>
+                <input type="range" id="radSlider" min="20" max="500" step="10" value="100" disabled>
+                <button class="step-btn nerve-inc" data-ch="RAD" disabled>+</button>
+              </div>
             </div>
-          </div>
-          <div class="tune-row">
-            <div class="tune-head"><span class="tune-label">Ulnar (ULN)</span><span class="tune-val" id="ulnVal">100 µs</span></div>
-            <div class="tune-ctrl">
-              <button class="step-btn nerve-dec" data-ch="ULN" disabled>−</button>
-              <input type="range" id="ulnSlider" min="20" max="500" step="10" value="100" disabled>
-              <button class="step-btn nerve-inc" data-ch="ULN" disabled>+</button>
+            <div class="tune-row" id="ulnRow">
+              <div class="tune-head"><span class="tune-label" id="ulnLabel">Ulnar (ULN)</span><span class="tune-val" id="ulnVal">100 µs</span></div>
+              <div class="tune-ctrl">
+                <button class="step-btn nerve-dec" data-ch="ULN" disabled>−</button>
+                <input type="range" id="ulnSlider" min="20" max="500" step="10" value="100" disabled>
+                <button class="step-btn nerve-inc" data-ch="ULN" disabled>+</button>
+              </div>
             </div>
           </div>
 
@@ -1276,6 +1289,7 @@
     lastError: '',
     fesPhaseDeg: 270,
     tpnsPattern: 0,
+    lastTpnsPattern: 2,
     manualMux: 'AUTO',
     neuroFreqHz: 10,
     targetCurrentMa: 8.0,
@@ -1405,7 +1419,7 @@
     if (mode === 'TPNS2') return 'TPNS 2-Ch';
     if (mode === 'TPNS3') return 'TPNS 3-Ch';
     if (mode === 'TPNS_PHASE') return 'Phase Alt';
-    if (mode === 'NEURO') return 'NEURO';
+    if (mode === 'NEURO') return '1-Ch MED';
     return 'FES';
   }
 
@@ -1504,7 +1518,9 @@
 
     // Sync local UI state immediately so controls reflect the recalled preset cleanly
     state.manualMux = 'AUTO';
-    state.tpnsPattern = preset.mode === 'TPNS2' ? 2 : preset.mode === 'TPNS3' ? 3 : preset.mode === 'TPNS_PHASE' ? 4 : 0;
+    const nextPat = preset.mode === 'TPNS2' ? 2 : preset.mode === 'TPNS3' ? 3 : preset.mode === 'TPNS_PHASE' ? 4 : 0;
+    state.tpnsPattern = nextPat;
+    if (nextPat >= 2 && nextPat <= 4) state.lastTpnsPattern = nextPat;
     state.neuroFreqHz = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
     state.fesPhaseDeg = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
     if (preset.nerveUs) {
@@ -1761,7 +1777,11 @@
         if (obj.dac !== undefined) state.latest.dacPresent = Number(obj.dac) === 1;
         if (obj.adc !== undefined) state.latest.adcPresent = Number(obj.adc) === 1;
         if (obj.phaseDeg !== undefined) state.fesPhaseDeg = Number(obj.phaseDeg);
-        if (obj.tpnsPat !== undefined) state.tpnsPattern = Number(obj.tpnsPat);
+        if (obj.tpnsPat !== undefined) {
+          const pat = Number(obj.tpnsPat);
+          state.tpnsPattern = pat;
+          if (pat === 2 || pat === 3 || pat === 4) state.lastTpnsPattern = pat;
+        }
         if (obj.neuroHz !== undefined) state.neuroFreqHz = Number(obj.neuroHz);
         if (obj.currMa !== undefined) state.targetCurrentMa = Number(obj.currMa);
         if (obj.targetHv !== undefined) state.targetHvVolts = Number(obj.targetHv);
@@ -1981,13 +2001,14 @@
     state.otaSupported = true;
     state.samples = [];
     demoState = {
-      t: 0, emdMs: 45, intensityUs: 180, neuroHz: 10, phaseDeg: 270, tpnsPat: 4,
+      t: 0, emdMs: 45, intensityUs: 180, neuroHz: 10, phaseDeg: 270, tpnsPat: 0,
       neuromod: false, paused: false, suspended: false, jitter: true, adapt: true,
       remSec: 900, currMa: 8.0, targetHv: 78, openLeadGuard: true, contactOk: true,
       muxCh: 1, battPct: 86, battMv: 4030, pwrSum: 0, pwrN: 0, pwrPeak: 0, activeSec: 0, pauses: 0
     };
     state.fesPhaseDeg = 270;
-    state.tpnsPattern = 4;
+    state.tpnsPattern = 0;
+    state.lastTpnsPattern = 2;
     state.targetCurrentMa = 8.0;
     state.targetHvVolts = 78;
     state.openLeadGuard = true;
@@ -2001,18 +2022,31 @@
       ds.t += 0.05;
       const tremorHz = 5.8 + 0.35 * Math.sin(ds.t * 0.25);
       const tremorAcc = 1.05 * Math.sin(2 * Math.PI * tremorHz * ds.t) * (0.75 + 0.25 * Math.sin(ds.t * 0.4));
-      const active = !ds.paused && !ds.suspended && ds.contactOk;
+      let active = !ds.paused && !ds.suspended && ds.contactOk;
       if (active) {
         ds.remSec = Math.max(0, ds.remSec - 0.05);
         ds.activeSec += 0.05;
+        if (ds.remSec <= 0) {
+          ds.remSec = 0;
+          ds.paused = true;
+          ds.pauses++;
+          active = false;
+          handleIncomingLine('{"event":"SESSION_TIMEOUT"}');
+        }
       }
-      const inBurst = active && (Math.sin(2 * Math.PI * tremorHz * ds.t + (ds.phaseDeg * Math.PI / 180)) > 0.45);
-      if (active && ds.tpnsPat === 4 && Math.floor(ds.t * 2) % 2 !== (ds.muxCh - 1)) {
-        ds.muxCh = (Math.floor(ds.t * 2) % 2) + 1;
-      } else if (active && ds.tpnsPat === 2) {
-        ds.muxCh = (Math.floor(ds.t / 3) % 2) + 1;
-      } else if (active && ds.tpnsPat === 3) {
-        ds.muxCh = (Math.floor(ds.t / 3) % 3) + 1;
+      const inBurst = (ds.neuromod && ds.tpnsPat !== 4)
+        ? (active && ((ds.t % 3.0) < 1.0))
+        : (active && (Math.sin(2 * Math.PI * tremorHz * ds.t + (ds.phaseDeg * Math.PI / 180)) > 0.45));
+      if (active && state.manualMux === 'AUTO') {
+        if (!ds.neuromod || ds.tpnsPat === 0) {
+          ds.muxCh = 1;
+        } else if (ds.tpnsPat === 4 && Math.floor(ds.t * 2) % 2 !== (ds.muxCh - 1)) {
+          ds.muxCh = (Math.floor(ds.t * 2) % 2) + 1;
+        } else if (ds.tpnsPat === 2) {
+          ds.muxCh = (Math.floor(ds.t / 3) % 2) + 1;
+        } else if (ds.tpnsPat === 3) {
+          ds.muxCh = (Math.floor(ds.t / 3) % 3) + 1;
+        }
       }
       const pwr = 0.85 + 0.35 * Math.sin(ds.t * 0.3);
       ds.pwrSum += pwr; ds.pwrN++;
@@ -2035,7 +2069,7 @@
         ds.battMv,
         ds.battPct,
         0,
-        Math.round(ds.remSec),
+        Math.ceil(ds.remSec),
         (38 + 14 * Math.abs(tremorAcc)).toFixed(1),
         pwr.toFixed(2),
         1,
@@ -2079,7 +2113,7 @@
   function execDemoToken(cmd, ds) {
     if (cmd === 'PING') { handleIncomingLine('PONG'); return; }
     if (cmd === 'HELP') {
-      handleIncomingLine('CMD: MODE,FES|NEURO|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING');
+      handleIncomingLine('CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING');
       return;
     }
     if (cmd === 'PAUSE') { ds.paused = true; ds.pauses++; handleIncomingLine('{"ok":1,"state":"PAUSED"}'); return; }
@@ -2091,8 +2125,8 @@
       return;
     }
     if (cmd === 'MODE,FES' || cmd === 'MODE,0') { ds.neuromod = false; ds.tpnsPat = 0; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"FES","tpnsPat":0}'); return; }
-    if (cmd === 'MODE,NEURO' || cmd === 'MODE,1') { ds.neuromod = true; ds.tpnsPat = 0; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":0,"intensityUs":40}'); return; }
-    if (cmd === 'MODE,TOGGLE') { ds.neuromod = !ds.neuromod; if (!ds.neuromod) ds.tpnsPat = 0; handleIncomingLine(`{"ok":1,"mode":"${ds.neuromod ? 'NEURO' : 'FES'}","tpnsPat":${ds.tpnsPat}}`); return; }
+    if (cmd === 'MODE,NEURO' || cmd === 'MODE,1' || cmd === 'MODE,TPNS1') { ds.neuromod = true; ds.tpnsPat = 0; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":0,"intensityUs":40}'); return; }
+    if (cmd === 'MODE,TOGGLE') { ds.neuromod = !ds.neuromod; ds.tpnsPat = 0; state.manualMux = 'AUTO'; handleIncomingLine(`{"ok":1,"mode":"${ds.neuromod ? 'NEURO' : 'FES'}","tpnsPat":0}`); return; }
     if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
     if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
     if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
@@ -2213,7 +2247,7 @@
     $('trendSyncBtn').disabled = !connected;
 
     // Controls enablement
-    ['pauseBtn', 'suspendBtn', 'modeToggleBtn', 'intSlider', 'intIncBtn', 'intDecBtn',
+    ['pauseBtn', 'suspendBtn', 'modeFesBtn', 'modeNeuroBtn', 'modeTpnsBtn', 'intSlider', 'intIncBtn', 'intDecBtn',
      'emdSlider', 'emdIncBtn', 'emdDecBtn', 'freqSlider', 'freqIncBtn', 'freqDecBtn',
      'tpns2Btn', 'tpns3Btn', 'tpnsPhaseBtn', 'phaseSlider', 'phaseIncBtn', 'phaseDecBtn',
      'jitterBtn', 'adaptBtn', 'calBtn', 'sumBtn', 'medSlider', 'radSlider', 'ulnSlider',
@@ -2371,7 +2405,7 @@
         : state.tpnsPattern === 4 ? 'TPNS Phase Alt'
         : state.tpnsPattern === 3 ? 'TPNS 3-Ch'
         : state.tpnsPattern === 2 ? 'TPNS 2-Ch'
-        : `NEURO ${state.neuroFreqHz} Hz`;
+        : `NEURO 1-Ch MED (${state.neuroFreqHz} Hz)`;
       const lockStr = l.locked ? 'SPLL Locked' : 'Unlocked';
       $('statusSub').textContent = `${modeName} • ${lockStr}`;
 
@@ -2431,9 +2465,18 @@
     $('pauseBtn').disabled = !connected || l.fault;
     $('suspendBtn').textContent = l.suspended ? '⏻ Suspended' : '⏻ Suspend HV';
     $('suspendBtn').disabled = !connected || l.suspended || l.fault;
-    $('modeToggleBtn').textContent = l.neuromodMode
-      ? `⇄ Mode: NEURO ${state.neuroFreqHz} Hz → Switch to FES`
-      : '⇄ Mode: FES Tremor → Switch to NEURO';
+    // Top-level therapy mode derivation & 3-way selector (FES | NEURO | TPNS)
+    const isTpnsCapable = state.demoMode || /TPNS|V8\.[456]/i.test(state.fw) || l.muxCh > 0 || l.jitterOn || l.adaptOn;
+    const isTpnsMode = l.neuromodMode && (state.tpnsPattern === 2 || state.tpnsPattern === 3 || state.tpnsPattern === 4);
+    const isNeuroMode = l.neuromodMode && !isTpnsMode;
+    const isPhaseMode = !l.neuromodMode || state.tpnsPattern === 4;
+    const isJitterRelevant = l.neuromodMode && state.tpnsPattern !== 4;
+
+    $('modeTpnsBtn').classList.toggle('hidden', !isTpnsCapable);
+    $('modeFesBtn').className = (!l.neuromodMode && connected) ? 'btn-teal' : 'btn-outline';
+    $('modeNeuroBtn').className = (isNeuroMode && connected) ? 'btn-teal' : 'btn-outline';
+    $('modeTpnsBtn').className = (isTpnsMode && connected) ? 'btn-teal' : 'btn-outline';
+    if (!isTpnsCapable) $('modeTpnsBtn').classList.add('hidden');
 
     // KPIs
     $('kpiHz').textContent = `${l.trackedHz.toFixed(2)} Hz`;
@@ -2444,22 +2487,48 @@
     $('kpiPwr').textContent = l.bandPwr.toFixed(2);
 
     // Conditional EMD vs Frequency row
-    const showFreq = l.neuromodMode && state.tpnsPattern !== 4;
-    $('emdRow').classList.toggle('hidden', showFreq);
-    $('freqRow').classList.toggle('hidden', !showFreq);
+    $('emdRow').classList.toggle('hidden', !isPhaseMode);
+    $('freqRow').classList.toggle('hidden', isPhaseMode);
 
-    // TPNS card visibility
-    const showTpns = state.demoMode || /TPNS|V8\.[456]/i.test(state.fw) || l.muxCh > 0 || l.jitterOn || l.adaptOn;
+    // TPNS card visibility & mode-gated controls
+    const showTpns = isTpnsCapable;
     $('tpnsCard').classList.toggle('hidden', !showTpns);
     if (showTpns) {
       $('tpnsMeta').textContent = `Ch: ${MUX_NAMES[l.muxCh] || 'OFF'} • Pwr: ${l.bandPwr.toFixed(2)}`;
-      $('tpns2Btn').className = state.tpnsPattern === 2 ? 'btn-teal' : '';
-      $('tpns3Btn').className = state.tpnsPattern === 3 ? 'btn-teal' : '';
-      $('tpnsPhaseBtn').className = state.tpnsPattern === 4 ? 'btn-teal' : '';
-      $('jitterBtn').textContent = l.jitterOn ? 'Jitter: ON' : 'Jitter: OFF';
-      $('jitterBtn').className = l.jitterOn ? 'btn-teal' : '';
+      $('tpnsPatternSection').classList.toggle('hidden', !isTpnsMode);
+      $('tpns2Btn').className = (isTpnsMode && state.tpnsPattern === 2) ? 'btn-teal' : '';
+      $('tpns3Btn').className = (isTpnsMode && state.tpnsPattern === 3) ? 'btn-teal' : '';
+      $('tpnsPhaseBtn').className = (isTpnsMode && state.tpnsPattern === 4) ? 'btn-teal' : '';
+
+      $('phaseSection').classList.toggle('hidden', !isPhaseMode);
+
+      $('jitterBtn').disabled = !connected || !isJitterRelevant;
+      $('jitterBtn').textContent = isJitterRelevant ? (l.jitterOn ? 'Jitter: ON' : 'Jitter: OFF') : 'Jitter: N/A';
+      $('jitterBtn').className = (isJitterRelevant && l.jitterOn) ? 'btn-teal' : '';
+
       $('adaptBtn').textContent = l.adaptOn ? 'Adapt: ON' : 'Adapt: OFF';
       $('adaptBtn').className = l.adaptOn ? 'btn-teal' : '';
+
+      const showPerNerve = isTpnsMode || state.manualMux === 'RAD' || state.manualMux === 'ULN';
+      $('perNerveSection').classList.toggle('hidden', !showPerNerve);
+      if (showPerNerve) {
+        const setNerveEnabled = (ch, rowId, sliderId, en) => {
+          $(rowId).classList.toggle('is-disabled', !en);
+          $(sliderId).disabled = !en;
+          document.querySelectorAll(`.nerve-dec[data-ch="${ch}"], .nerve-inc[data-ch="${ch}"]`).forEach((b) => {
+            b.disabled = !en;
+          });
+        };
+        const medEn = connected && (isTpnsMode || state.manualMux === 'MED');
+        const radEn = connected && (isTpnsMode || state.manualMux === 'RAD');
+        const ulnEn = connected && ((isTpnsMode && state.tpnsPattern === 3) || state.manualMux === 'ULN');
+        setNerveEnabled('MED', 'medRow', 'medSlider', medEn);
+        setNerveEnabled('RAD', 'radRow', 'radSlider', radEn);
+        setNerveEnabled('ULN', 'ulnRow', 'ulnSlider', ulnEn);
+        $('ulnLabel').textContent = (state.tpnsPattern === 3 || state.manualMux === 'ULN')
+          ? 'Ulnar (ULN)'
+          : 'Ulnar (ULN • 3-Ch only)';
+      }
     }
 
     // Rev D/E card visibility (auto-shown when DAC or ADC detected)
@@ -2777,7 +2846,16 @@
 
   $('pauseBtn').onclick = () => sendCommand((state.latest.paused || state.latest.suspended) ? 'RESUME' : 'PAUSE');
   $('suspendBtn').onclick = () => sendCommand('SUSPEND');
-  $('modeToggleBtn').onclick = () => sendCommand('MODE,TOGGLE');
+  $('modeFesBtn').onclick = () => { state.tpnsPattern = 0; state.manualMux = 'AUTO'; sendCommand('MODE,FES'); renderLiveUpdate(); };
+  $('modeNeuroBtn').onclick = () => { state.tpnsPattern = 0; state.manualMux = 'AUTO'; sendCommand('MODE,NEURO'); renderLiveUpdate(); };
+  $('modeTpnsBtn').onclick = () => {
+    const pat = [2, 3, 4].includes(state.lastTpnsPattern) ? state.lastTpnsPattern : 2;
+    const cmd = pat === 3 ? 'MODE,TPNS3' : pat === 4 ? 'MODE,TPNS_PHASE' : 'MODE,TPNS2';
+    state.tpnsPattern = pat;
+    state.manualMux = 'AUTO';
+    sendCommand(cmd);
+    renderLiveUpdate();
+  };
 
   // Helper to wire slider + +/- step buttons cleanly
   function bindRange(sliderId, decId, incId, valId, formatFn, sendFn, clampMin, clampMax, step) {
@@ -2803,9 +2881,9 @@
 
   $('openLeadBtn').onclick = () => sendCommand('OPENLEAD,TOGGLE');
 
-  $('tpns2Btn').onclick = () => sendCommand('MODE,TPNS2');
-  $('tpns3Btn').onclick = () => sendCommand('MODE,TPNS3');
-  $('tpnsPhaseBtn').onclick = () => sendCommand('MODE,TPNS_PHASE');
+  $('tpns2Btn').onclick = () => { state.tpnsPattern = 2; state.lastTpnsPattern = 2; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS2'); renderLiveUpdate(); };
+  $('tpns3Btn').onclick = () => { state.tpnsPattern = 3; state.lastTpnsPattern = 3; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS3'); renderLiveUpdate(); };
+  $('tpnsPhaseBtn').onclick = () => { state.tpnsPattern = 4; state.lastTpnsPattern = 4; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS_PHASE'); renderLiveUpdate(); };
   $('jitterBtn').onclick = () => sendCommand('JITTER,TOGGLE');
   $('adaptBtn').onclick = () => sendCommand('ADAPT,TOGGLE');
   $('calBtn').onclick = () => sendCommand('CAL');
@@ -2818,6 +2896,7 @@
       state.manualMux = b.dataset.mux;
       sendCommand(`MUX,${b.dataset.mux}`);
       renderTuning();
+      renderLiveUpdate();
     };
   });
   document.querySelectorAll('.phase-preset').forEach((b) => {

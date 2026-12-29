@@ -79,6 +79,7 @@ data class TremorUiState(
     val firmwareVersion: String = "",
     val fesPhaseDeg: Int = 270,
     val tpnsPattern: Int = 0,
+    val lastTpnsPattern: Int = 2,
     val neuroFreqHz: Int = 10,
     val medMaxUs: Int = 100,
     val radMaxUs: Int = 100,
@@ -92,6 +93,25 @@ data class TremorUiState(
     val lastMessage: String? = null,
     val serviceRunning: Boolean = false
 ) {
+    val isTpnsCapable: Boolean
+        get() = firmwareVersion.contains("TPNS", ignoreCase = true) ||
+            firmwareVersion.startsWith("V8.4", ignoreCase = true) ||
+            firmwareVersion.startsWith("V8.5", ignoreCase = true) ||
+            firmwareVersion.startsWith("V8.6", ignoreCase = true) ||
+            latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
+
+    val isTpnsMode: Boolean
+        get() = latest.neuromodMode && (tpnsPattern == 2 || tpnsPattern == 3 || tpnsPattern == 4)
+
+    val isNeuroMode: Boolean
+        get() = latest.neuromodMode && !isTpnsMode
+
+    val isPhaseMode: Boolean
+        get() = !latest.neuromodMode || tpnsPattern == 4
+
+    val isJitterRelevant: Boolean
+        get() = latest.neuromodMode && tpnsPattern != 4
+
     val bannerState: DeviceBannerState
         get() = when {
             connectionState == ConnectionState.SCANNING -> DeviceBannerState.SCANNING

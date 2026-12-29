@@ -28,7 +28,7 @@ data class TremorPreset(
         "TPNS2" -> "TPNS2"
         "TPNS3" -> "TPNS3"
         "TPNS_PHASE" -> "PhAlt"
-        "NEURO" -> "NEURO"
+        "NEURO" -> "1-Ch MED"
         else -> "FES"
     }
 

@@ -537,9 +537,9 @@ void setNeuromodMode(uint8_t mode, bool reply) {
                   mode ? "NEUROMODULATION (10 Hz)" : "FES TREMOR", max_pulse_us);
   }
   if (reply) {
-    char resp[64];
-    snprintf(resp, sizeof(resp), "{\"ok\":1,\"mode\":\"%s\",\"intensityUs\":%d}",
-             mode ? "NEURO" : "FES", max_pulse_us);
+    char resp[88];
+    snprintf(resp, sizeof(resp), "{\"ok\":1,\"mode\":\"%s\",\"tpnsPat\":%u,\"intensityUs\":%d}",
+             mode ? "NEURO" : "FES", (unsigned)tpnsPattern, max_pulse_us);
     bleNotify(resp);
   }
 }
@@ -558,20 +558,27 @@ void handleBleCommand(char *cmd) {
       bleNotify("PONG");
     } else if (!strncasecmp(tok, "MODE,", 5)) {
       char *arg = tok + 5;
+      uint8_t prevPat = tpnsPattern;
+      bool validMode = true;
       if (!strcasecmp(arg, "FES") || !strcasecmp(arg, "0")) {
         tpnsPattern = 0; muxManualOverride = 0; setNeuromodMode(0, true);
-      } else if (!strcasecmp(arg, "NEURO") || !strcasecmp(arg, "1")) {
+      } else if (!strcasecmp(arg, "NEURO") || !strcasecmp(arg, "1") || !strcasecmp(arg, "TPNS1")) {
         tpnsPattern = 0; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS2") || !strcasecmp(arg, "2")) {
         tpnsPattern = 2; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS3") || !strcasecmp(arg, "3")) {
-        tpnsPattern = 3; muxManualOverride = 0; pendingSave = true; lastSaveTime = millis(); setNeuromodMode(1, true);
+        tpnsPattern = 3; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS_PHASE") || !strcasecmp(arg, "4")) {
-        tpnsPattern = 4; muxManualOverride = 0; pendingSave = true; lastSaveTime = millis(); setNeuromodMode(1, true);
+        tpnsPattern = 4; muxManualOverride = 0; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TOGGLE")) {
         tpnsPattern = 0; muxManualOverride = 0; setNeuromodMode(neuromodMode ? 0 : 1, true);
       } else {
-        bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS2|TPNS3|TPNS_PHASE|TOGGLE\"}");
+        validMode = false;
+        bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE\"}");
+      }
+      if (validMode && tpnsPattern != prevPat) {
+        pendingSave = true;
+        lastSaveTime = millis();
       }
     } else if (!strncasecmp(tok, "MUX,", 4)) {
       char *arg = tok + 4;

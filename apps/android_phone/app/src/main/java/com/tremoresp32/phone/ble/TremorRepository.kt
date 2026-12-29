@@ -251,6 +251,7 @@ object TremorRepository {
             }
             s.copy(
                 tpnsPattern = nextPat,
+                lastTpnsPattern = if (nextPat in 2..4) nextPat else s.lastTpnsPattern,
                 neuroFreqHz = preset.neuroFreqHz,
                 fesPhaseDeg = preset.fesPhaseDeg,
                 medMaxUs = preset.medUs,
@@ -314,12 +315,50 @@ object TremorRepository {
         commandSender = sender
     }
 
+    fun selectTpnsMode(): Boolean {
+        val pat = _uiState.value.lastTpnsPattern.let { if (it in 2..4) it else 2 }
+        val cmd = when (pat) {
+            3 -> "MODE,TPNS3"
+            4 -> "MODE,TPNS_PHASE"
+            else -> "MODE,TPNS2"
+        }
+        return sendCommand(cmd)
+    }
+
     fun sendCommand(command: String): Boolean {
         val sent = commandSender?.invoke(command) ?: false
         if (!sent) {
             setMessage("Not connected")
+        } else {
+            val modePat = parseOptimisticTpnsPattern(command)
+            if (modePat != null) {
+                _uiState.update {
+                    it.copy(
+                        tpnsPattern = modePat,
+                        lastTpnsPattern = if (modePat in 2..4) modePat else it.lastTpnsPattern
+                    )
+                }
+            }
         }
         return sent
+    }
+
+    private fun parseOptimisticTpnsPattern(command: String): Int? {
+        var result: Int? = null
+        for (rawTok in command.split(';')) {
+            val tok = rawTok.trim()
+            if (tok.startsWith("MODE,", ignoreCase = true)) {
+                val arg = tok.substring(5).trim().uppercase()
+                result = when (arg) {
+                    "FES", "0", "NEURO", "1", "TPNS1", "TOGGLE" -> 0
+                    "TPNS2", "2" -> 2
+                    "TPNS3", "3" -> 3
+                    "TPNS_PHASE", "4" -> 4
+                    else -> result
+                }
+            }
+        }
+        return result
     }
 
     fun setServiceRunning(running: Boolean) {
@@ -479,6 +518,7 @@ object TremorRepository {
                             deviceId = reply.deviceId ?: current.deviceId,
                             fesPhaseDeg = reply.phaseDeg ?: current.fesPhaseDeg,
                             tpnsPattern = reply.tpnsPat ?: current.tpnsPattern,
+                            lastTpnsPattern = if (reply.tpnsPat != null && reply.tpnsPat in 2..4) reply.tpnsPat else current.lastTpnsPattern,
                             neuroFreqHz = reply.neuroHz ?: current.neuroFreqHz,
                             medMaxUs = if (reply.ch == 1 && reply.us != null) reply.us else current.medMaxUs,
                             radMaxUs = if (reply.ch == 2 && reply.us != null) reply.us else current.radMaxUs,

@@ -272,11 +272,25 @@ private fun ControlScreen(
                     )
                 }
 
-                // 4. Mode Toggle (FES <-> NEURO 10 Hz)
+                // 4. Mode Cycle (FES -> NEURO -> TPNS -> FES on TPNS firmware; FES <-> NEURO otherwise)
                 item {
+                    val modeLabel = when {
+                        !latest.neuromodMode -> "Mode: FES"
+                        state.isTpnsMode -> "Mode: TPNS"
+                        else -> "Mode: NEURO"
+                    }
+                    val modeSub = if (!state.isTpnsCapable) {
+                        if (latest.neuromodMode) "Now: 1-Ch MED • Tap → FES" else "Now: FES Tremor • Tap → NEURO"
+                    } else when {
+                        !latest.neuromodMode -> "FES Tremor • Tap → NEURO"
+                        state.isNeuroMode -> "1-Ch MED • Tap → TPNS"
+                        state.tpnsPattern == 3 -> "TPNS 3-Ch • Tap → FES"
+                        state.tpnsPattern == 4 -> "Phase Alt • Tap → FES"
+                        else -> "TPNS 2-Ch • Tap → FES"
+                    }
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { TremorRepository.sendCommand("MODE,TOGGLE") },
+                        onClick = { TremorRepository.cycleTopMode() },
                         colors = ChipDefaults.secondaryChipColors(
                             backgroundColor = ColorCardBg,
                             contentColor = Color.White
@@ -288,19 +302,8 @@ private fun ControlScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         },
-                        label = {
-                            Text(
-                                text = if (latest.neuromodMode) "Switch to FES" else "Switch to NEURO",
-                                maxLines = 1
-                            )
-                        },
-                        secondaryLabel = {
-                            Text(
-                                text = if (latest.neuromodMode) "Now: 10 Hz Neuromod" else "Now: FES Tremor",
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
-                        }
+                        label = { Text(text = modeLabel, maxLines = 1) },
+                        secondaryLabel = { Text(text = modeSub, fontSize = 10.sp, maxLines = 1) }
                     )
                 }
 
@@ -690,9 +693,9 @@ private fun TuningScreen(state: TremorUiState) {
                 )
             }
 
-            // FES mode: EMD Delay (10..120 ms, step 5 ms)
-            // NEURO mode: Frequency (5..20 Hz, step 1 Hz)
-            if (!latest.neuromodMode) {
+            // FES / Phase Alt: EMD Delay (10..120 ms, step 5 ms)
+            // NEURO / TPNS 2-Ch / TPNS 3-Ch: Frequency (5..20 Hz, step 1 Hz)
+            if (state.isPhaseMode) {
                 item {
                     StepperRow(
                         title = "EMD Delay",
@@ -711,7 +714,7 @@ private fun TuningScreen(state: TremorUiState) {
                     )
                 }
             } else {
-                val neuroHz = latest.trackedHz.toInt().coerceIn(5, 20)
+                val neuroHz = state.neuroFreqHz.coerceIn(5, 20)
                 item {
                     StepperRow(
                         title = "Frequency",
@@ -732,10 +735,27 @@ private fun TuningScreen(state: TremorUiState) {
             }
 
             // TPNS / Adaptive quick actions (V8.4+ / TPNS firmware)
-            if (state.firmwareVersion.contains("TPNS", ignoreCase = true) ||
-                state.firmwareVersion.startsWith("V8.4", ignoreCase = true) ||
-                latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
-            ) {
+            if (state.isTpnsCapable) {
+                if (state.isTpnsMode) {
+                    item {
+                        val (patLabel, nextCmd) = when (state.tpnsPattern) {
+                            3 -> "TPNS 3-Ch" to "MODE,TPNS_PHASE"
+                            4 -> "Phase Alt" to "MODE,TPNS2"
+                            else -> "TPNS 2-Ch" to "MODE,TPNS3"
+                        }
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { TremorRepository.sendCommand(nextCmd) },
+                            enabled = connected,
+                            colors = ChipDefaults.secondaryChipColors(
+                                backgroundColor = Color(0xFF0D9488),
+                                contentColor = Color.White
+                            ),
+                            label = { Text("Pattern: $patLabel", maxLines = 1) },
+                            secondaryLabel = { Text("Tap to cycle", fontSize = 10.sp) }
+                        )
+                    }
+                }
                 item {
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
@@ -753,12 +773,19 @@ private fun TuningScreen(state: TremorUiState) {
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
-                        enabled = connected,
+                        enabled = connected && state.isJitterRelevant,
                         colors = ChipDefaults.secondaryChipColors(
-                            backgroundColor = if (latest.jitterOn) Color(0xFF0D9488) else ColorCardBg,
+                            backgroundColor = if (state.isJitterRelevant && latest.jitterOn) Color(0xFF0D9488) else ColorCardBg,
                             contentColor = Color.White
                         ),
-                        label = { Text(if (latest.jitterOn) "Jitter: ON" else "Jitter: OFF", maxLines = 1) }
+                        label = {
+                            Text(
+                                if (!state.isJitterRelevant) "Jitter: N/A"
+                                else if (latest.jitterOn) "Jitter: ON"
+                                else "Jitter: OFF",
+                                maxLines = 1
+                            )
+                        }
                     )
                 }
             }

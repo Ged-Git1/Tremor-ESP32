@@ -360,25 +360,57 @@ private fun DashboardTab(
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = { TremorRepository.sendCommand("MODE,TOGGLE") },
-                        enabled = connected,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(14.dp)
+                    Text(
+                        "Therapy Mode",
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 11.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (latest.neuromodMode) {
-                                val hz = latest.trackedHz.toInt().coerceIn(5, 20)
-                                "Mode: NEURO $hz Hz  →  Switch to FES"
-                            } else {
-                                "Mode: FES Tremor  →  Switch to NEURO"
-                            },
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        FilledTonalButton(
+                            onClick = { TremorRepository.sendCommand("MODE,FES") },
+                            enabled = connected,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (connected && !latest.neuromodMode) Color(0xFF0D9488) else Color(0xFF1E293B),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                        ) { Text("FES", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                        FilledTonalButton(
+                            onClick = { TremorRepository.sendCommand("MODE,NEURO") },
+                            enabled = connected,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (connected && state.isNeuroMode) Color(0xFF0D9488) else Color(0xFF1E293B),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                        ) { Text("NEURO", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                        if (state.isTpnsCapable) {
+                            FilledTonalButton(
+                                onClick = { TremorRepository.selectTpnsMode() },
+                                enabled = connected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = if (connected && state.isTpnsMode) Color(0xFF0D9488) else Color(0xFF1E293B),
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                            ) { Text("TPNS", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                        }
                     }
                 }
             }
@@ -394,16 +426,16 @@ private fun DashboardTab(
         }
 
         // 4b. TPNS / Adaptive Controls (shown on V8.4+ / TPNS firmware)
-        if (state.firmwareVersion.contains("TPNS", ignoreCase = true) ||
-            state.firmwareVersion.startsWith("V8.4", ignoreCase = true) ||
-            latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
-        ) {
+        if (state.isTpnsCapable) {
             item {
                 TpnsAdaptiveCard(
                     enabled = connected,
                     latest = latest,
                     fesPhaseDeg = state.fesPhaseDeg,
                     tpnsPattern = state.tpnsPattern,
+                    isTpnsMode = state.isTpnsMode,
+                    isPhaseMode = state.isPhaseMode,
+                    isJitterRelevant = state.isJitterRelevant,
                     medMaxUs = state.medMaxUs,
                     radMaxUs = state.radMaxUs,
                     ulnMaxUs = state.ulnMaxUs
@@ -454,6 +486,9 @@ private fun TpnsAdaptiveCard(
     latest: TelemetrySample,
     fesPhaseDeg: Int,
     tpnsPattern: Int,
+    isTpnsMode: Boolean,
+    isPhaseMode: Boolean,
+    isJitterRelevant: Boolean,
     medMaxUs: Int,
     radMaxUs: Int,
     ulnMaxUs: Int
@@ -491,85 +526,104 @@ private fun TpnsAdaptiveCard(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    onClick = { TremorRepository.sendCommand("MODE,TPNS2") },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = if (tpnsPattern == 2) Color(0xFF0D9488) else Color(0xFF1E293B),
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("TPNS 2-Ch", fontSize = 11.sp) }
-                FilledTonalButton(
-                    onClick = { TremorRepository.sendCommand("MODE,TPNS3") },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = if (tpnsPattern == 3) Color(0xFF0D9488) else Color(0xFF1E293B),
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("TPNS 3-Ch", fontSize = 11.sp) }
-                FilledTonalButton(
-                    onClick = { TremorRepository.sendCommand("MODE,TPNS_PHASE") },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = if (tpnsPattern == 4) Color(0xFF0D9488) else Color(0xFF1E293B),
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                ) { Text("Phase Alt", fontSize = 11.sp) }
-            }
-
-            Text(
-                "Phase Offset (0°–359° • FES & Phase Alt)",
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFFCBD5E1),
-                fontSize = 11.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 90, 180, 270).forEach { deg ->
+            if (isTpnsMode) {
+                Text(
+                    "TPNS Channel Pattern",
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilledTonalButton(
-                        onClick = {
-                            localPhaseDeg = deg
-                            TremorRepository.sendCommand("PHASE,$deg")
-                        },
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS2") },
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (localPhaseDeg == deg) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            containerColor = if (tpnsPattern == 2) Color(0xFF0D9488) else Color(0xFF1E293B),
                             contentColor = Color.White
                         ),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                    ) { Text("$deg°", fontSize = 11.sp) }
+                    ) { Text("2-Ch MED↔RAD", fontSize = 10.sp) }
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS3") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (tpnsPattern == 3) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("3-Ch Rotate", fontSize = 10.sp) }
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS_PHASE") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (tpnsPattern == 4) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("Phase Alt", fontSize = 10.sp) }
                 }
             }
-            TuningRow(
-                label = "Phase Angle",
-                valueText = "$localPhaseDeg°",
-                value = localPhaseDeg.toFloat(),
-                range = 0f..345f,
-                step = 15,
-                enabled = enabled,
-                onNewValue = { v ->
-                    localPhaseDeg = v
-                    TremorRepository.sendCommand("PHASE,$v")
+
+            if (isPhaseMode) {
+                Text(
+                    "Phase Offset (0°–359° • FES & Phase Alt)",
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 90, 180, 270).forEach { deg ->
+                        FilledTonalButton(
+                            onClick = {
+                                localPhaseDeg = deg
+                                TremorRepository.sendCommand("PHASE,$deg")
+                            },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (localPhaseDeg == deg) Color(0xFF0D9488) else Color(0xFF1E293B),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                        ) { Text("$deg°", fontSize = 11.sp) }
+                    }
                 }
-            )
+                TuningRow(
+                    label = "Phase Angle",
+                    valueText = "$localPhaseDeg°",
+                    value = localPhaseDeg.toFloat(),
+                    range = 0f..345f,
+                    step = 15,
+                    enabled = enabled,
+                    onNewValue = { v ->
+                        localPhaseDeg = v
+                        TremorRepository.sendCommand("PHASE,$v")
+                    }
+                )
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
-                    enabled = enabled,
+                    enabled = enabled && isJitterRelevant,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = if (latest.jitterOn) Color(0xFF0D9488) else Color(0xFF1E293B),
-                        contentColor = Color.White
+                        containerColor = if (isJitterRelevant && latest.jitterOn) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF1E293B).copy(alpha = 0.5f),
+                        disabledContentColor = Color(0xFF64748B)
                     )
-                ) { Text(if (latest.jitterOn) "Jitter: ON" else "Jitter: OFF", fontSize = 12.sp) }
+                ) {
+                    Text(
+                        if (!isJitterRelevant) "Jitter: N/A"
+                        else if (latest.jitterOn) "Jitter: ON"
+                        else "Jitter: OFF",
+                        fontSize = 12.sp
+                    )
+                }
 
                 FilledTonalButton(
                     onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
@@ -595,51 +649,53 @@ private fun TpnsAdaptiveCard(
                 ) { Text("Summary", fontSize = 11.sp) }
             }
 
-            Text(
-                "Per-Nerve Comfort Ceilings",
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFFCBD5E1),
-                fontSize = 11.sp
-            )
-            TuningRow(
-                label = "Median (MED)",
-                valueText = "${medUs.toInt()} µs",
-                value = medUs,
-                range = 20f..500f,
-                step = 10,
-                enabled = enabled,
-                onNewValue = { v ->
-                    medUs = v.toFloat()
-                    TremorRepository.updateNerveMaxUs("MED", v)
-                    TremorRepository.sendCommand("INT_CH,MED,$v")
-                }
-            )
-            TuningRow(
-                label = "Radial (RAD)",
-                valueText = "${radUs.toInt()} µs",
-                value = radUs,
-                range = 20f..500f,
-                step = 10,
-                enabled = enabled,
-                onNewValue = { v ->
-                    radUs = v.toFloat()
-                    TremorRepository.updateNerveMaxUs("RAD", v)
-                    TremorRepository.sendCommand("INT_CH,RAD,$v")
-                }
-            )
-            TuningRow(
-                label = "Ulnar (ULN)",
-                valueText = "${ulnUs.toInt()} µs",
-                value = ulnUs,
-                range = 20f..500f,
-                step = 10,
-                enabled = enabled,
-                onNewValue = { v ->
-                    ulnUs = v.toFloat()
-                    TremorRepository.updateNerveMaxUs("ULN", v)
-                    TremorRepository.sendCommand("INT_CH,ULN,$v")
-                }
-            )
+            if (isTpnsMode) {
+                Text(
+                    "Per-Nerve Comfort Ceilings",
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp
+                )
+                TuningRow(
+                    label = "Median (MED)",
+                    valueText = "${medUs.toInt()} µs",
+                    value = medUs,
+                    range = 20f..500f,
+                    step = 10,
+                    enabled = enabled,
+                    onNewValue = { v ->
+                        medUs = v.toFloat()
+                        TremorRepository.updateNerveMaxUs("MED", v)
+                        TremorRepository.sendCommand("INT_CH,MED,$v")
+                    }
+                )
+                TuningRow(
+                    label = "Radial (RAD)",
+                    valueText = "${radUs.toInt()} µs",
+                    value = radUs,
+                    range = 20f..500f,
+                    step = 10,
+                    enabled = enabled,
+                    onNewValue = { v ->
+                        radUs = v.toFloat()
+                        TremorRepository.updateNerveMaxUs("RAD", v)
+                        TremorRepository.sendCommand("INT_CH,RAD,$v")
+                    }
+                )
+                TuningRow(
+                    label = if (tpnsPattern == 3) "Ulnar (ULN)" else "Ulnar (ULN • 3-Ch only)",
+                    valueText = "${ulnUs.toInt()} µs",
+                    value = ulnUs,
+                    range = 20f..500f,
+                    step = 10,
+                    enabled = enabled && tpnsPattern == 3,
+                    onNewValue = { v ->
+                        ulnUs = v.toFloat()
+                        TremorRepository.updateNerveMaxUs("ULN", v)
+                        TremorRepository.sendCommand("INT_CH,ULN,$v")
+                    }
+                )
+            }
 
             // SHA-256 verified BLE OTA firmware update (shown when firmware exposes OTA_DATA char)
             val otaSupported by TremorRepository.otaSupported.collectAsState()
@@ -1076,7 +1132,16 @@ private fun StatusBannerCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (connected) {
-                            val modeStr = if (latest.neuromodMode) "NEURO 10 Hz" else "FES Tremor"
+                            val modeStr = if (latest.neuromodMode) {
+                                when (state.tpnsPattern) {
+                                    2 -> "TPNS 2-Ch"
+                                    3 -> "TPNS 3-Ch"
+                                    4 -> "TPNS Phase Alt"
+                                    else -> "NEURO 1-Ch MED (${state.neuroFreqHz} Hz)"
+                                }
+                            } else {
+                                "FES Tremor"
+                            }
                             val lockStr = if (latest.locked) "SPLL Locked" else "Unlocked"
                             "$modeStr • $lockStr"
                         } else {
