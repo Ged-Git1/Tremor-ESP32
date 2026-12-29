@@ -1,4 +1,4 @@
-# Revision History & Safety Audit Summary (V4 → V8.1.0)
+# Revision History & Safety Audit Summary (V4 → V8.6.0-TPNS)
 
 Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread (`1e182ffd35b6e558`).
 
@@ -50,3 +50,28 @@ Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread
 - **Companion Applications (`apps/wearos_tremor/` & `apps/android_tremor/`):**
   - **Tremor Watch (Wear OS, Kotlin + Wear Compose):** Standalone Pixel Watch app (`com.tremoresp32.wear`) with `connectedDevice` foreground BLE service, Controls (`Pause`/`Suspend`/`Resume`/`Mode`), Live 20 Hz Waveform Graph, and Intensity/EMD Tuning; verified on Pixel Watch 4.
   - **Tremor Control (Android Phone, Kotlin + Material 3):** Phone companion app (`com.tremoresp32.phone`) with full dashboard controls, 12 s live 20 Hz waveform, and streaming local CSV diagnostic recording exported to `Documents/TremorESP32/` with `FileProvider` Share & Delete; verified on Android hardware.
+
+## Hardware Evolution: Rev C → Rev D → Rev E Stacked
+- **V6 Compact / Rev C (`39 × 33 mm`, 4-layer):** Slimmed BLE-only redesign (`In1.Cu` GND, `In2.Cu` VBAT_SW) with soft-power P-FET latch, `2.5 mm` TENS jack, MLCC HV bulk bank, and `C18` (`1 nF`) `HV_FB` filter across `R6`.
+- **TPNS 3-Ch PhotoMOS Mux Add-On (`30 × 25 mm`):** Plug-in board using `2× AQW214S / TLP222G-2` (`400 V`) bidirectional PhotoMOS relays on `D6`/`D7`/`D14` (`MED`/`RAD`/`ULN`) with break-before-make switching.
+- **Rev D (`54 × 40 mm`, 2-layer):** Updates V6 Rev B with `R9 = 68 Ω` (`~9.5 mA`, FDA-range peak current) and repositioned `C16` (`1 nF`) `FBHV` filter (`0` DRC errors).
+- **Rev D Compact Expanded (`54 × 43 mm`, 4-layer):** Single-board all-in-one TPNS revision integrating `R9 = 68 Ω`, 3-ch `AQW214S` PhotoMOS mux + `3× 2.5 mm` jacks, `MCP4728` + `TLV2372` + `R34` (`150 kΩ`) programmable current/HV trim, and `ADS1015` + `BAT54S` open-lead sensing (`0` DRC errors).
+- **Rev E Stacked Two-PCB TPNS (`46 × 38 mm`, 2L LV Top + 4L HV Bottom):** Splits MCU/IMU/power logic (`RevE_LV_Top`, 2L) from the `80 V` boost/H-bridge/mux (`RevE_HV_Bottom`, 4L) via `2× 1×10` `2.54 mm` headers with **zero `80 V` traces crossing the stack**, fail-safe pull-downs on Board B, and complete JLCPCB manufacturing pack (`Gerbers`, `BOM`, `CPL`).
+
+## Firmware Evolution: V8.2.8 → V8.3.0-TPNS → V8.6.0-TPNS (`esp32s3_xiao_tremor_v8_4_tpns.ino`)
+- **V8.2.8 (Production, non-mux V6):** Added `5–20 Hz` (`1 Hz` step) NEURO frequency control, `MAX17048` battery/charging telemetry + boot-time Safe Charge Mode, non-resetting 15-minute session timer, and always-on BLE boot-fault/runtime-fault diagnostics.
+- **V8.3.0-TPNS:** Added break-before-make PhotoMOS mux switching (`MODE,TPNS2`, `MODE,TPNS3`, `MUX,MED|RAD|ULN|OFF|AUTO`).
+- **V8.4.0–V8.5.1-TPNS:** Added anti-habituation `JITTER` (`±35%`, `≥ 25 ms` floor), `10 s` Goertzel FFT postural-hold calibration (`CAL`), per-nerve `INT_CH` comfort ceilings (`MED`/`RAD`/`ULN`), closed-loop `ADAPT` scaling (`0–100%`), `GET_SUM` session summaries, unique eFuse MAC `deviceId`, explicit `PHASE,<0-359>` angle control, `MODE,TPNS_PHASE` (gated `≤ 8 Hz`), and **SHA-256 verified BLE OTA** (`default_8MB.csv`, HV suspend lockout during flashing).
+- **V8.6.0-TPNS (Rev D/E Drivers, Code Audit & `5 µs` Resolution):**
+  - Auto-detects `MCP4728` (`0x60`: `CURR,<0.5-10.0>`, `HV,<74-80>`) and `ADS1015` (`0x48`: `OPENLEAD,0|1|TOGGLE` auto-pause) on single-owner `Wire`, extending BLE CSV to **28 fields** (backwards-compatible with Rev B).
+  - **Code Audit Safety & Concurrency Fixes (zero compiler warnings):** Fixed `onEmsTimer()` IRAM placement (`section(".iram1.onEmsTimer")`); synchronized `max_pulse_us` and `nerveMaxPulseUs[]` (enforcing `40 µs` gentle start and fixing physical `INT+/-` buttons); enforced single-owner Core 1 mux switching and `setMuxPinsAllOff()` in `enterHvSuspend()`; lowered I2C timeout to `10 ms` @ `400 kHz` (`< 30 ms` watchdog); aligned `ADS1015` sampling to active pulse windows to prevent inter-pulse aliasing false pauses; guarded cross-core save/stats state with `saveMux`/`statsMux`; persisted `calBaselinePower` (`"cal_base"`); added `tpnsStepResetPending`; fixed dual-EMD hold and `TPNS_PHASE` single-button adjustment; deduplicated `processOtaTick()`; added `6 ms` pacing & trailing `\n` framing in `bleNotify()`; and split `GET` into 4 compact MTU-safe JSON lines (including `medUs`/`radUs`/`ulnUs`, `jitter`, `adapt`) with numeric `EMD`/`INT` ACKs.
+  - **`5 µs` Pulse-Width Graduation Below `60 µs`:** Upgraded H-bridge ISR timer from `10 µs` (`100 kHz`) to **`5 µs` (`200 kHz`)** with `uint32_t` period/watchdog counters (preserving exact `25 ms` refractory floor, `30 ms` watchdog, and `40 µs` inter-phase gap), adding `5 µs` steps below `60 µs` (`20, 25, 30, 35, 40, 45, 50, 55, 60`, then `10 µs` steps `70..500 µs`).
+
+## Companion Apps (2026-12-29 Parity Pass)
+- **Web Bluetooth App (`apps/web_tremor/`):** Zero-install single-page HTML/JS app for Windows & macOS (Chrome, Edge, Brave) hosted on GitHub Pages with full Android parity, `180 B`-chunk SHA-256 BLE OTA, live TX/RX console, and offline Demo Mode (with fixed `00:00` session timeout auto-pause).
+- **Shared UX Upgrades (Web, Android Phone & Wear OS):**
+  - 3-way top-level therapy mode selector (**`FES` | `NEURO` | `TPNS`**) that hides/greys out irrelevant options per mode and hides `TPNS` on legacy non-TPNS firmware.
+  - **Mux-color-coded live 20 Hz graph** (`MED` Amber, `RAD` Pink, `ULN` Green).
+  - **5-slot custom Presets** with safe `90 ms`-paced multi-packet recall (+ JSON export/import on Web).
+  - **Guide** tab/page explaining modes, TPNS patterns, options, Rev E drivers, graph colors, and safety controls.
+  - **`5 µs` pulse-width graduation below `60 µs`** and immediate `GET` sync for `medUs`/`radUs`/`ulnUs`.

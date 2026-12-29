@@ -92,17 +92,21 @@
 
 ---
 
-## Implementation Status Summary (as of 2026-12-27)
+## Implementation Status Summary (as of 2026-12-29)
 - **Phase 1 (`V8.4.0-TPNS` — Software Features #1–#6):** Complete & built cleanly (`firmware/esp32s3_xiao_tremor_v8_4_tpns/`, Android Phone & Wear OS apps). Production `V8.2.8` and `V8.3.0-TPNS` remain untouched.
 - **Phase 2 (`V8.5.0-TPNS` — Feature #12 SHA-256 BLE OTA + Unique `deviceId`):** Complete & built cleanly (`default_8MB.csv`, `OTA_DATA` UUID, HV suspend lockout, eFuse MAC 4-hex-char suffix).
-- **Phase Offsets & Tremor-Phase-Gated TPNS (`V8.5.1-TPNS`):** Added explicit `PHASE,<0-359>` angle control and `MODE,TPNS_PHASE` (alternating `MED` @ phase / `RAD` @ phase + 180°, gated ≤ 8 Hz) in firmware and Android Phone app.
+- **Phase Offsets & Tremor-Phase-Gated TPNS (`V8.5.1-TPNS`):** Added explicit `PHASE,<0-359>` angle control and `MODE,TPNS_PHASE` (alternating `MED` @ phase / `RAD` @ phase + 180°, gated ≤ 8 Hz) in firmware and companion apps.
 - **Hardware Revisions (`Rev D`, `Rev D Compact`, `Rev E Stacked`):**
   - `Rev D` (`hardware/kicad/revD/`): `R9 = 68 Ω` + `C16 = 1 nF` HV_FB filter (`0` DRC errors).
   - `Rev D Compact` (`hardware/revD_compact/`, `54 × 43 mm` 4L): Full TPNS 3-ch PhotoMOS mux + `3× 2.5 mm` jacks + `MCP4728`/`TLV2372` + `ADS1015`/`BAT54S` (`0` DRC errors).
-  - `Rev E Stacked` (`hardware/revE_stacked/`, `46 × 38 mm` 2-board stack): `RevE_LV_Top` (2L) + `RevE_HV_Bottom` (4L) with `2× 1×10` `2.54 mm` headers and zero `80 V` crossing the stack.
+  - `Rev E Stacked` (`hardware/revE_stacked/`, `46 × 38 mm` 2-board stack): `RevE_LV_Top` (2L) + `RevE_HV_Bottom` (4L) with `2× 1×10` `2.54 mm` headers, zero `80 V` crossing the stack, and JLCPCB Gerbers/BOM/CPL.
 - **Rev D/E Drivers + Trends & Comfort Rating (`V8.6.0-TPNS`):**
-  - Firmware auto-detects `MCP4728` (`0x60`) & `ADS1015` (`0x48`) on single-owner `Wire`, adding `CURR`, `HV`, `OPENLEAD`, open-lead auto-pause, and 28-field BLE telemetry (backwards-compatible with Rev B/D).
-  - Android Phone app adds auto-shown `RevEHardwareCard`, 30-column CSV export, persistent `SessionHistoryStore`, `0–4` Daily Trends chart, and `1–5` post-session comfort rating dialog.
+  - Firmware auto-detects `MCP4728` (`0x60`) & `ADS1015` (`0x48`) on single-owner `Wire` (`400 kHz`, `10 ms` timeout), adding `CURR`, `HV`, `OPENLEAD`, pulse-aligned open-lead auto-pause, and 28-field BLE telemetry (backwards-compatible with Rev B/D).
+  - Code audit completed with **zero compiler warnings**: fixed `onEmsTimer()` IRAM placement, `max_pulse_us` / `nerveMaxPulseUs[]` sync, single-owner Core 1 mux + `setMuxPinsAllOff()` on suspend, `saveMux`/`statsMux` spinlocks, `calBaselinePower` NVS persistence, `6 ms`-paced `\n`-framed `bleNotify()`, and MTU-safe 4-line `GET` with `medUs`/`radUs`/`ulnUs`.
+  - Upgraded H-bridge ISR timer to **`5 µs` (`200 kHz`)** resolution (`uint32_t` period/watchdog counters) with **`5 µs` pulse-width graduation below `60 µs`** (`20, 25, 30, 35, 40, 45, 50, 55, 60`, then `10 µs` steps `70..500 µs`).
+- **Companion Apps (Android Phone, Wear OS & Web Bluetooth):**
+  - Added zero-install single-page **Web Bluetooth app** (`apps/web_tremor/`, live on GitHub Pages) with `180 B`-chunk SHA-256 BLE OTA, console, and offline Demo Mode (with `00:00` session timeout auto-pause).
+  - Added **3-way `FES | NEURO | TPNS` mode selector** with automatic hide/grey-out of irrelevant options, **mux-color-coded live graph** (`MED` amber / `RAD` pink / `ULN` green), **5-slot custom Presets** (paced multi-packet recall), **Guide** tab/page, `5 µs` stepping below `60 µs`, persistent `SessionHistoryStore`, `0–4` Daily Trends chart, `1–5` comfort rating dialog, and 30-column CSV export.
 - **Remaining Physical / Mechanical Items:**
   - **#8:** Larger `COM_RET` wrist return pad (`≥ 900 mm²`) paired with `~400 mm²` active nerve pads for lower RMS current density.
   - **#11:** Wearable enclosure / dry conductive silicone or magnetic snap-in multi-electrode wristband + `~500 mAh` LiPo + optional wrist-photo placement check.

@@ -684,11 +684,11 @@ private fun TuningScreen(state: TremorUiState) {
                     canDec = latest.intensityLimitUs > 20,
                     canInc = latest.intensityLimitUs < 500,
                     onDec = {
-                        val next = (latest.intensityLimitUs - 10).coerceAtLeast(20)
+                        val next = stepPulseUsDown(latest.intensityLimitUs)
                         TremorRepository.sendCommand("INT,$next")
                     },
                     onInc = {
-                        val next = (latest.intensityLimitUs + 10).coerceAtMost(500)
+                        val next = stepPulseUsUp(latest.intensityLimitUs)
                         TremorRepository.sendCommand("INT,$next")
                     }
                 )
@@ -996,6 +996,16 @@ private fun StepperRow(
             }
         }
     }
+}
+
+private fun stepPulseUsUp(cur: Int): Int {
+    val next = if (cur < 60) minOf(60, cur + 5) else cur + 10
+    return next.coerceIn(20, 500)
+}
+
+private fun stepPulseUsDown(cur: Int): Int {
+    val next = if (cur <= 60) maxOf(20, cur - 5) else maxOf(60, cur - 10)
+    return next.coerceIn(20, 500)
 }
 
 @Composable

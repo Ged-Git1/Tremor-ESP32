@@ -67,8 +67,8 @@
 #define PIN_HV_SHDN       8     // D9  (GPIO 8)  - MAX1771 SHDN (HIGH = Off, LOW = Run)
 #define PIN_HV_SENSE      9     // D10 (GPIO 9 / ADC1_CH8) - 80V Divider Sense (ADC1 - avoids Wi-Fi ADC2 conflict)
 #define PIN_BOOST12_EN    10    // D16 (GPIO 10, edge half-hole) - TPS61040 12V Enable (Active-High; R20 100k to GND)
-#define BTN_INT_INC       38    // D11 (GPIO 38, edge half-hole) - Intensity +10us (Boot-safe)
-#define BTN_INT_DEC       39    // D12 (GPIO 39, edge half-hole) - Intensity -10us (Boot-safe)
+#define BTN_INT_INC       38    // D11 (GPIO 38, edge half-hole) - Intensity +5us (<60) / +10us (>=60)
+#define BTN_INT_DEC       39    // D12 (GPIO 39, edge half-hole) - Intensity -5us (<=60) / -10us (>60)
 #define PIN_USB_DET       40    // D13 (GPIO 40, edge half-hole) - USB 5V VBUS Sense (R32=100k, R33=150k)
 
 // TPNS PhotoMOS Electrode Mux Add-On (hardware/tpns_mux_addon/)
@@ -116,9 +116,11 @@ volatile uint8_t currentChgState = 0;           // 0=Battery, 1=Charging, 2=Full
 // ============================================================================
 // NEUROMODULATION MODE CONFIGURATION (Neupulse-style 5-20 Hz entrainment)
 // ============================================================================
-const uint16_t FES_PERIOD_TICKS        = 2500;   // 25 ms FES cycle (40 Hz tetanic max)
-const uint8_t  NEURO_FREQ_MIN_HZ       = 5;      // 200 ms period (20,000 ticks @ 100 kHz)
-const uint8_t  NEURO_FREQ_MAX_HZ       = 20;     // 50 ms period (5,000 ticks @ 100 kHz; well above 25 ms floor)
+const uint32_t EMS_TICK_US             = 5;                        // 5 µs timer resolution (200 kHz ISR)
+const uint32_t EMS_TIMER_HZ            = 1000000UL / EMS_TICK_US;  // 200,000 Hz
+const uint32_t FES_PERIOD_TICKS        = 25000UL / EMS_TICK_US;    // 5,000 ticks = 25 ms FES cycle (40 Hz max)
+const uint8_t  NEURO_FREQ_MIN_HZ       = 5;      // 200 ms period (40,000 ticks @ 200 kHz)
+const uint8_t  NEURO_FREQ_MAX_HZ       = 20;     // 50 ms period (10,000 ticks @ 200 kHz; well above 25 ms floor)
 const uint8_t  NEURO_FREQ_DEFAULT_HZ   = 10;     // Default 10 Hz (Neupulse protocol)
 const uint16_t NEURO_DEFAULT_PULSE_US  = 40;     // 40 µs gentle starting point at 24 mA (0.96 µC); titrate up with INT+
 const uint16_t NEURO_ON_SAMPLES        = 100;    // 1.0 s ON window @ 100 Hz control loop
@@ -144,9 +146,9 @@ void setMuxPinsAllOff() {
 
 void applyMuxChannelSafe(uint8_t targetCh); // Defined below timerMux/ISR globals
 
-uint16_t neuroPeriodTicksForHz(uint8_t hz) {
+uint32_t neuroPeriodTicksForHz(uint8_t hz) {
   uint8_t clamped = (uint8_t)constrain((int)hz, NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
-  return (uint16_t)(100000UL / clamped);
+  return EMS_TIMER_HZ / clamped;
 }
 
 // ============================================================================
@@ -192,10 +194,26 @@ const float TAU_MAX  = 0.120f;
 const float TAU_STEP = 0.005f;
 volatile float tau_emd = 0.045f;
 
-const int MIN_PULSE_US      = 20;
-const int MAX_PULSE_CEILING = 500;
-const int INTENSITY_STEP    = 10;
-volatile int max_pulse_us   = 100;
+const int MIN_PULSE_US        = 20;
+const int MAX_PULSE_CEILING   = 500;
+const int INTENSITY_FINE_MAX  = 60;
+const int INTENSITY_STEP_FINE = 5;
+const int INTENSITY_STEP      = 10;
+volatile int max_pulse_us     = 100;
+
+static int stepPulseWidthUp(int cur) {
+  int step = (cur < INTENSITY_FINE_MAX) ? INTENSITY_STEP_FINE : INTENSITY_STEP;
+  int next = cur + step;
+  if (cur < INTENSITY_FINE_MAX && next > INTENSITY_FINE_MAX) next = INTENSITY_FINE_MAX;
+  return constrain(next, MIN_PULSE_US, MAX_PULSE_CEILING);
+}
+
+static int stepPulseWidthDown(int cur) {
+  int step = (cur <= INTENSITY_FINE_MAX) ? INTENSITY_STEP_FINE : INTENSITY_STEP;
+  int next = cur - step;
+  if (cur > INTENSITY_FINE_MAX && next < INTENSITY_FINE_MAX) next = INTENSITY_FINE_MAX;
+  return constrain(next, MIN_PULSE_US, MAX_PULSE_CEILING);
+}
 
 const float MAX_TREMOR_ACCEL = 2.0f;
 
@@ -224,8 +242,8 @@ int getSessionRemainingSec() {
 }
 volatile bool nvsSaveInProgress = false;        // Blocks Core 1 & ISR stimulation during NVS flash writes
 volatile float currentHvVolts = 0.0f;           // Volatile for safe cross-task access (Core 0 Safety -> BLE)
-volatile uint16_t controlWatchdogTicks = 0;     // Incremented at 100 kHz in ISR; reset by Core 1 (100 Hz)
-const uint16_t WATCHDOG_TIMEOUT_TICKS = 3000;   // 30.0 ms (3x 10ms control loop period)
+volatile uint32_t controlWatchdogTicks = 0;               // Incremented at 200 kHz in ISR; reset by Core 1 (100 Hz)
+const uint32_t WATCHDOG_TIMEOUT_TICKS = 30000UL / EMS_TICK_US; // 6,000 ticks = 30.0 ms (3x 10 ms control loop)
 portMUX_TYPE faultMsgMux = portMUX_INITIALIZER_UNLOCKED;
 char faultReason[96] = "";                      // Human-readable boot/runtime fault reason for BLE apps
 volatile bool faultAnnouncedBle = false;
@@ -341,18 +359,19 @@ static void incPauseCount() {
 
 // Light PRNG (xorshift32) for jittered inter-pulse intervals
 static uint32_t rngState = 0xA5A51234UL;
-uint16_t jitteredPeriodTicks(uint8_t baseHz) {
-  uint16_t baseTicks = neuroPeriodTicksForHz(baseHz);
+uint32_t jitteredPeriodTicks(uint8_t baseHz) {
+  uint32_t baseTicks = neuroPeriodTicksForHz(baseHz);
   if (!jitterEnabled) return baseTicks;
   rngState ^= rngState << 13;
   rngState ^= rngState >> 17;
   rngState ^= rngState << 5;
   float frac = (float)(rngState & 0xFFFFUL) / 65535.0f; // 0.0 .. 1.0
   float factor = 0.65f + (0.70f * frac);                // 0.65 .. 1.35 (+/-35%)
-  long ticks = (long)(baseTicks * factor);
-  if (ticks < (long)FES_PERIOD_TICKS) ticks = FES_PERIOD_TICKS; // Strict >= 25 ms (40 Hz max) invariant!
-  if (ticks > 25000L) ticks = 25000L;
-  return (uint16_t)ticks;
+  uint32_t ticks = (uint32_t)(baseTicks * factor);
+  const uint32_t maxTicks = 250000UL / EMS_TICK_US;     // 250 ms ceiling
+  if (ticks < FES_PERIOD_TICKS) ticks = FES_PERIOD_TICKS; // Strict >= 25 ms (40 Hz max) invariant!
+  if (ticks > maxTicks) ticks = maxTicks;
+  return ticks;
 }
 
 uint8_t tremorLevelFromPower(float avgPwr) {
@@ -968,17 +987,17 @@ portMUX_TYPE timerMux = portMUX_INITIALIZER_UNLOCKED;
 
 volatile bool emsBurstActive = false;
 volatile bool pulsePairActive = false;      // True while a biphasic pulse pair is actively in flight
-volatile uint16_t isrCurrentTick = 0;       // Current 10 us tick inside active period (for ADS1015 alignment)
-volatile uint16_t pulseWidthTicks = 20;     // (1 tick = 10 µs)
-const uint16_t interPhaseGapTicks = 4;      // 40 µs inter-phase ground clamp
-volatile uint16_t periodTicks = FES_PERIOD_TICKS; // 25 ms FES period; set to 100 ms (10 Hz) in neuromod mode
+volatile uint32_t isrCurrentTick = 0;       // Current 5 us tick inside active period (for ADS1015 alignment)
+volatile uint16_t pulseWidthTicks = 200 / EMS_TICK_US; // (1 tick = 5 µs)
+const uint32_t interPhaseGapTicks = 40UL / EMS_TICK_US; // 8 ticks = 40 µs inter-phase ground clamp
+volatile uint32_t periodTicks = FES_PERIOD_TICKS; // 25 ms FES period; updated for 5-20 Hz neuromod mode
 
 void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
   portENTER_CRITICAL_ISR(&timerMux);
-  static uint16_t tick = 0;
-  static uint16_t latchedWidth = 20;        // Latched at start of each cycle
+  static uint32_t tick = 0;
+  static uint16_t latchedWidth = 200 / EMS_TICK_US; // Latched at start of each cycle
 
-  // 1. 30 ms Hardware ISR Watchdog: if vControlTask (100 Hz) stalls for >= 3000 ticks,
+  // 1. 30 ms Hardware ISR Watchdog: if vControlTask (100 Hz) stalls for >= 6000 ticks,
   //    immediately cut stimulation in hardware even if FreeRTOS tasks are hung
   bool watchdogExpired = false;
   if (controlWatchdogTicks < WATCHDOG_TIMEOUT_TICKS) {
@@ -1005,15 +1024,15 @@ void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
     if (tick == 0) {
       // Latch and hard-clamp pulse width once per biphasic cycle
       latchedWidth = pulseWidthTicks;
-      if (latchedWidth > MAX_PULSE_CEILING / 10) latchedWidth = MAX_PULSE_CEILING / 10;
-      if (latchedWidth < MIN_PULSE_US / 10)      latchedWidth = MIN_PULSE_US / 10;
+      if (latchedWidth > (uint16_t)(MAX_PULSE_CEILING / EMS_TICK_US)) latchedWidth = (uint16_t)(MAX_PULSE_CEILING / EMS_TICK_US);
+      if (latchedWidth < (uint16_t)(MIN_PULSE_US / EMS_TICK_US))      latchedWidth = (uint16_t)(MIN_PULSE_US / EMS_TICK_US);
       pulsePairActive = true;
     }
     tick++;
 
-    const uint16_t posEndTick   = 1 + latchedWidth;
-    const uint16_t negStartTick = posEndTick + interPhaseGapTicks;
-    const uint16_t negEndTick   = negStartTick + latchedWidth;
+    const uint32_t posEndTick   = 1 + latchedWidth;
+    const uint32_t negStartTick = posEndTick + interPhaseGapTicks;
+    const uint32_t negEndTick   = negStartTick + latchedWidth;
 
     if (tick < posEndTick) {
       // Positive Phase: Leg A High-Side ON (Q4), Leg B Low-Side ON (Q7)
@@ -1863,8 +1882,11 @@ void vControlTask(void *pvParameters) {
     }
 
     uint8_t neuroHzSnap = (uint8_t)constrain((int)neuroFreqHz, NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
-    uint16_t nextPeriod = (modeSnap && patSnap != 4) ? jitteredPeriodTicks(neuroHzSnap) : FES_PERIOD_TICKS;
-    uint16_t pwTicks = (uint16_t)constrain((activePulseWidth + 5) / 10, MIN_PULSE_US / 10, MAX_PULSE_CEILING / 10);
+    uint32_t nextPeriod = (modeSnap && patSnap != 4) ? jitteredPeriodTicks(neuroHzSnap) : FES_PERIOD_TICKS;
+    uint16_t pwTicks = (uint16_t)constrain(
+      (activePulseWidth + (int)(EMS_TICK_US / 2)) / (int)EMS_TICK_US,
+      MIN_PULSE_US / (int)EMS_TICK_US,
+      MAX_PULSE_CEILING / (int)EMS_TICK_US);
     bool triggerActive = false;
     portENTER_CRITICAL(&timerMux);
     controlWatchdogTicks = 0;
@@ -1879,7 +1901,7 @@ void vControlTask(void *pvParameters) {
     if (ads1015Present) {
       if (triggerActive) {
         adcIdlePollCounter = 0;
-        uint16_t tickSnap, perSnap;
+        uint32_t tickSnap, perSnap;
         bool pairActive;
         portENTER_CRITICAL(&timerMux);
         tickSnap = isrCurrentTick;
@@ -1887,9 +1909,9 @@ void vControlTask(void *pvParameters) {
         pairActive = pulsePairActive;
         portEXIT_CRITICAL(&timerMux);
 
-        uint16_t pulseWindowTicks = (uint16_t)(2 * pwTicks + interPhaseGapTicks + 40);
+        uint32_t pulseWindowTicks = (uint32_t)(2U * pwTicks) + interPhaseGapTicks + (400UL / EMS_TICK_US);
         bool inPulseWin = pairActive || (tickSnap > 0 && tickSnap <= pulseWindowTicks);
-        bool nearNextPulse = (tickSnap == 0) || (perSnap > tickSnap && (perSnap - tickSnap) <= 200);
+        bool nearNextPulse = (tickSnap == 0) || (perSnap > tickSnap && (perSnap - tickSnap) <= (2000UL / EMS_TICK_US));
         if (!inPulseWin && nearNextPulse) {
           unsigned long waitUs = 0;
           while (!pulsePairActive && waitUs < 2200) {
@@ -2054,24 +2076,26 @@ void vTelemetryTask(void *pvParameters) {
       }
 
       if (lastIntInc == HIGH && currIntInc == LOW) {
-        if (max_pulse_us + INTENSITY_STEP <= MAX_PULSE_CEILING) {
-          max_pulse_us = max_pulse_us + INTENSITY_STEP;
+        int nextMax = stepPulseWidthUp(max_pulse_us);
+        if (nextMax != max_pulse_us) {
+          max_pulse_us = nextMax;
           bool singleCh = (!neuromodMode || tpnsPattern == 0);
           for (int i = 0; i < 3; i++) {
             if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
-              nerveMaxPulseUs[i] = constrain((int)nerveMaxPulseUs[i] + INTENSITY_STEP, MIN_PULSE_US, MAX_PULSE_CEILING);
+              nerveMaxPulseUs[i] = stepPulseWidthUp((int)nerveMaxPulseUs[i]);
             }
           }
           markPendingSave();
         }
       }
       if (lastIntDec == HIGH && currIntDec == LOW) {
-        if (max_pulse_us - INTENSITY_STEP >= MIN_PULSE_US) {
-          max_pulse_us = max_pulse_us - INTENSITY_STEP;
+        int nextMax = stepPulseWidthDown(max_pulse_us);
+        if (nextMax != max_pulse_us) {
+          max_pulse_us = nextMax;
           bool singleCh = (!neuromodMode || tpnsPattern == 0);
           for (int i = 0; i < 3; i++) {
             if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
-              nerveMaxPulseUs[i] = constrain((int)nerveMaxPulseUs[i] - INTENSITY_STEP, MIN_PULSE_US, MAX_PULSE_CEILING);
+              nerveMaxPulseUs[i] = stepPulseWidthDown((int)nerveMaxPulseUs[i]);
             }
           }
           markPendingSave();
@@ -2514,11 +2538,11 @@ void setup() {
   initBleServer();
 
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
-  emsTimer = timerBegin(100000);
+  emsTimer = timerBegin(EMS_TIMER_HZ);
   timerAttachInterrupt(emsTimer, &onEmsTimer);
   timerAlarm(emsTimer, 1, true, 0);
 #else
-  emsTimer = timerBegin(0, 800, true);
+  emsTimer = timerBegin(0, 400, true); // 80 MHz / 400 = 200 kHz (5 µs tick)
   timerAttachInterrupt(emsTimer, &onEmsTimer, true);
   timerAlarmWrite(emsTimer, 1, true);
   timerAlarmEnable(emsTimer);

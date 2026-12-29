@@ -30,11 +30,16 @@ You can host `index.html` directly from your GitHub repo so any Windows or Mac c
 3. Save and open:
    `https://<your-username>.github.io/<repo>/apps/web_tremor/`
 
+**Live instance:** https://ged-git1.github.io/Tremor-ESP32/apps/web_tremor/
+
 ## Feature Parity with Android Phone App
-- **Live 20 Hz Diagnostics Graph:** DPR-scaled `<canvas>` (240-sample window: cyan tremor `m/s²` waveform + amber stimulation `µs` bars) + live KPI strip (`Hz`, `Acc`, `Pulse µs`, `HV V`, `Gyro`, `Band Pwr`).
-- **Session Controls & Timer:** `Pause` / `Resume` / `Resume HV`, `Suspend HV`, `Mode Toggle (FES ↔ NEURO)`, battery/charging readout, and large `MM:SS` held **15-minute session countdown**.
-- **Stimulation Tuning:** Intensity (`20–500 µs`, step `10`), **EMD Delay (`10–120 ms`)** in FES/Phase Alt, or **Frequency (`5–20 Hz`)** in NEURO.
-- **TPNS & Adaptive Controls:** `TPNS 2-Ch`, `TPNS 3-Ch`, `Phase Alt`, manual bench `MUX` (`AUTO`/`MED`/`RAD`/`ULN`/`OFF`), Phase Offset (`0–359°`), `Jitter`, `Adapt`, `Calibrate (10s FFT)`, `Summary (GET_SUM)`, and per-nerve ceilings (`MED`/`RAD`/`ULN`).
+- **Live 20 Hz Diagnostics Graph:** DPR-scaled `<canvas>` (240-sample window: cyan tremor `m/s²` waveform + **mux-color-coded** stimulation `µs` bars: `MED` amber, `RAD` pink, `ULN` green) + live KPI strip (`Hz`, `Acc`, `Pulse µs`, `HV V`, `Gyro`, `Band Pwr`).
+- **3-Way Therapy Mode Selector (`FES` | `NEURO` | `TPNS`):** Automatically hides or greys out irrelevant controls per mode (and hides `TPNS` on legacy non-TPNS firmware). `NEURO` runs single-channel Median nerve (`1-Ch MED`), while `TPNS` recalls your last chosen sub-pattern (`2-Ch MED↔RAD`, `3-Ch Rotate`, `Phase Alt`).
+- **Session Controls & Timer:** `Pause` / `Resume` / `Resume HV`, `Suspend HV`, battery/charging readout, and large `MM:SS` held **15-minute session countdown** (Demo Mode also auto-pauses and prompts for a comfort rating at `00:00`).
+- **Stimulation Tuning:** Intensity (`20–500 µs`, **`5 µs` steps below `60 µs`**, `10 µs` steps from `60–500 µs`), **EMD Delay (`10–120 ms`)** & **Phase Offset (`0–359°`)** in FES/Phase Alt, or **Frequency (`5–20 Hz`)** in NEURO / TPNS 2-Ch / 3-Ch.
+- **TPNS & Adaptive Controls:** `2-Ch MED↔RAD`, `3-Ch Rotate`, `Phase Alt`, manual bench `MUX` (`AUTO`/`MED`/`RAD`/`ULN`/`OFF`), `Jitter` (disabled as `N/A` in phase-locked modes), `Adapt`, `Calibrate (10s FFT)`, `Summary (GET_SUM)`, and per-nerve ceilings (`MED`/`RAD`/`ULN`, with `ULN` enabled only in `3-Ch Rotate` or manual `MUX=ULN`; `5 µs` steps below `60 µs`).
+- **5-Slot Custom Presets:** Save, rename, overwrite, clear, export/import JSON, and recall full configurations via safe `90 ms`-paced multi-packet updates (`localStorage`).
+- **Guide Tab:** Built-in reference explaining every therapy mode, TPNS pattern, tuning/adaptive/Rev E hardware option, live graph color legend, presets, and safety behavior.
 - **Rev D/E Hardware Drivers (auto-shown when detected):** `MCP4728` Peak Current (`0.5–10.0 mA`), Dynamic HV Rail Trim (`74–80 V`), and `ADS1015` live contact badge (`Contact OK` / `OPEN LEAD` + `mV`) with `Open-Lead Guard` toggle.
 - **Daily Trends (`0–4` Scale) & Comfort Rating:** Browser `localStorage` history (up to 90 sessions), chart plotting up to 14 sessions with green `1–5` comfort markers, auto-prompted `1–5` comfort rating modal, and JSON export/clear.
 - **30-Column CSV Export:** Exact match to `TelemetrySample.CSV_HEADER`, saved as `tremor_<deviceId>_<YYYYMMDD_HHMMSS>.csv` via browser download and listed in the **Recordings & Console** tab.

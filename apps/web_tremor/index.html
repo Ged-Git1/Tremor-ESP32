@@ -926,7 +926,7 @@
             </div>
             <div class="tune-ctrl">
               <button class="step-btn" id="intDecBtn" disabled>−</button>
-              <input type="range" id="intSlider" min="20" max="500" step="10" value="100" disabled>
+              <input type="range" id="intSlider" min="20" max="500" step="5" value="100" disabled>
               <button class="step-btn" id="intIncBtn" disabled>+</button>
             </div>
           </div>
@@ -1059,7 +1059,7 @@
               <div class="tune-head"><span class="tune-label">Median (MED)</span><span class="tune-val" id="medVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="MED" disabled>−</button>
-                <input type="range" id="medSlider" min="20" max="500" step="10" value="100" disabled>
+                <input type="range" id="medSlider" min="20" max="500" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="MED" disabled>+</button>
               </div>
             </div>
@@ -1067,7 +1067,7 @@
               <div class="tune-head"><span class="tune-label">Radial (RAD)</span><span class="tune-val" id="radVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="RAD" disabled>−</button>
-                <input type="range" id="radSlider" min="20" max="500" step="10" value="100" disabled>
+                <input type="range" id="radSlider" min="20" max="500" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="RAD" disabled>+</button>
               </div>
             </div>
@@ -1075,7 +1075,7 @@
               <div class="tune-head"><span class="tune-label" id="ulnLabel">Ulnar (ULN)</span><span class="tune-val" id="ulnVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="ULN" disabled>−</button>
-                <input type="range" id="ulnSlider" min="20" max="500" step="10" value="100" disabled>
+                <input type="range" id="ulnSlider" min="20" max="500" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="ULN" disabled>+</button>
               </div>
             </div>
@@ -3129,6 +3129,20 @@
     renderLiveUpdate();
   };
 
+  // Pulse width helpers: 5 µs steps below 60 µs, 10 µs steps from 60..500 µs
+  function snapPulseUs(v) {
+    const c = Math.max(20, Math.min(500, Number(v) || 20));
+    return c < 60 ? Math.round(c / 5) * 5 : Math.min(500, Math.round(c / 10) * 10);
+  }
+  function stepPulseUsUp(cur) {
+    const c = snapPulseUs(cur);
+    return c < 60 ? Math.min(60, c + 5) : Math.min(500, c + 10);
+  }
+  function stepPulseUsDown(cur) {
+    const c = snapPulseUs(cur);
+    return c <= 60 ? Math.max(20, c - 5) : Math.max(60, c - 10);
+  }
+
   // Helper to wire slider + +/- step buttons cleanly
   function bindRange(sliderId, decId, incId, valId, formatFn, sendFn, clampMin, clampMax, step) {
     const sl = $(sliderId);
@@ -3144,7 +3158,35 @@
     if (incId) $(incId).onclick = () => nudge(step);
   }
 
-  bindRange('intSlider', 'intDecBtn', 'intIncBtn', 'intVal', (v) => `${v} µs`, (v) => sendCommand(`INT,${Math.round(v)}`), 20, 500, 10);
+  {
+    const sl = $('intSlider');
+    sl.addEventListener('input', () => {
+      const v = snapPulseUs(sl.value);
+      sl.value = v;
+      $('intVal').textContent = `${v} µs`;
+    });
+    sl.addEventListener('change', () => {
+      const v = snapPulseUs(sl.value);
+      sl.value = v;
+      $('intVal').textContent = `${v} µs`;
+      state.latest.intensityLimitUs = v;
+      sendCommand(`INT,${v}`);
+    });
+    $('intDecBtn').onclick = () => {
+      const next = stepPulseUsDown(sl.value);
+      sl.value = next;
+      $('intVal').textContent = `${next} µs`;
+      state.latest.intensityLimitUs = next;
+      sendCommand(`INT,${next}`);
+    };
+    $('intIncBtn').onclick = () => {
+      const next = stepPulseUsUp(sl.value);
+      sl.value = next;
+      $('intVal').textContent = `${next} µs`;
+      state.latest.intensityLimitUs = next;
+      sendCommand(`INT,${next}`);
+    };
+  }
   bindRange('emdSlider', 'emdDecBtn', 'emdIncBtn', 'emdVal', (v) => `${v} ms`, (v) => sendCommand(`EMD,${Math.round(v)}`), 10, 120, 5);
   bindRange('freqSlider', 'freqDecBtn', 'freqIncBtn', 'freqVal', (v) => `${v} Hz`, (v) => { state.neuroFreqHz = Math.round(v); sendCommand(`FREQ,${Math.round(v)}`); }, 5, 20, 1);
   bindRange('phaseSlider', 'phaseDecBtn', 'phaseIncBtn', 'phaseVal', (v) => `${v}°`, (v) => { state.fesPhaseDeg = Math.round(v); sendCommand(`PHASE,${Math.round(v)}`); renderTuning(); }, 0, 345, 15);
@@ -3183,16 +3225,22 @@
   ['MED', 'RAD', 'ULN'].forEach((ch) => {
     const key = ch.toLowerCase();
     const sl = $(`${key}Slider`);
-    sl.addEventListener('input', () => { $(`${key}Val`).textContent = `${sl.value} µs`; });
+    sl.addEventListener('input', () => {
+      const v = snapPulseUs(sl.value);
+      sl.value = v;
+      $(`${key}Val`).textContent = `${v} µs`;
+    });
     sl.addEventListener('change', () => {
-      state.nerveUs[ch] = Number(sl.value);
-      sendCommand(`INT_CH,${ch},${sl.value}`);
+      const v = snapPulseUs(sl.value);
+      sl.value = v;
+      state.nerveUs[ch] = v;
+      sendCommand(`INT_CH,${ch},${v}`);
     });
   });
   document.querySelectorAll('.nerve-dec').forEach((b) => {
     b.onclick = () => {
       const ch = b.dataset.ch;
-      const next = Math.max(20, state.nerveUs[ch] - 10);
+      const next = stepPulseUsDown(state.nerveUs[ch]);
       state.nerveUs[ch] = next;
       sendCommand(`INT_CH,${ch},${next}`);
       renderTuning();
@@ -3201,7 +3249,7 @@
   document.querySelectorAll('.nerve-inc').forEach((b) => {
     b.onclick = () => {
       const ch = b.dataset.ch;
-      const next = Math.min(500, state.nerveUs[ch] + 10);
+      const next = stepPulseUsUp(state.nerveUs[ch]);
       state.nerveUs[ch] = next;
       sendCommand(`INT_CH,${ch},${next}`);
       renderTuning();

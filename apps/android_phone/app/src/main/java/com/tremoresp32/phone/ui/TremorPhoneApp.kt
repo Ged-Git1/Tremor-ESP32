@@ -673,6 +673,8 @@ private fun TpnsAdaptiveCard(
                     range = 20f..500f,
                     step = 10,
                     enabled = enabled,
+                    stepDown = ::stepPulseUsDown,
+                    stepUp = ::stepPulseUsUp,
                     onNewValue = { v ->
                         medUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("MED", v)
@@ -686,6 +688,8 @@ private fun TpnsAdaptiveCard(
                     range = 20f..500f,
                     step = 10,
                     enabled = enabled,
+                    stepDown = ::stepPulseUsDown,
+                    stepUp = ::stepPulseUsUp,
                     onNewValue = { v ->
                         radUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("RAD", v)
@@ -699,6 +703,8 @@ private fun TpnsAdaptiveCard(
                     range = 20f..500f,
                     step = 10,
                     enabled = enabled && tpnsPattern == 3,
+                    stepDown = ::stepPulseUsDown,
+                    stepUp = ::stepPulseUsUp,
                     onNewValue = { v ->
                         ulnUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("ULN", v)
@@ -1643,6 +1649,8 @@ private fun TuningCard(
                 range = 20f..500f,
                 step = 10,
                 enabled = enabled,
+                stepDown = ::stepPulseUsDown,
+                stepUp = ::stepPulseUsUp,
                 onNewValue = { v -> TremorRepository.sendCommand("INT,$v") }
             )
 
@@ -1672,6 +1680,16 @@ private fun TuningCard(
     }
 }
 
+private fun stepPulseUsUp(cur: Int): Int {
+    val next = if (cur < 60) minOf(60, cur + 5) else cur + 10
+    return next.coerceIn(20, 500)
+}
+
+private fun stepPulseUsDown(cur: Int): Int {
+    val next = if (cur <= 60) maxOf(20, cur - 5) else maxOf(60, cur - 10)
+    return next.coerceIn(20, 500)
+}
+
 @Composable
 private fun TuningRow(
     label: String,
@@ -1680,6 +1698,8 @@ private fun TuningRow(
     range: ClosedFloatingPointRange<Float>,
     step: Int,
     enabled: Boolean,
+    stepDown: ((Int) -> Int)? = null,
+    stepUp: ((Int) -> Int)? = null,
     onNewValue: (Int) -> Unit
 ) {
     Column {
@@ -1698,7 +1718,8 @@ private fun TuningRow(
         ) {
             FilledTonalIconButton(
                 onClick = {
-                    val next = (value.roundToInt() - step).coerceAtLeast(range.start.roundToInt())
+                    val cur = value.roundToInt()
+                    val next = (stepDown?.invoke(cur) ?: (cur - step)).coerceAtLeast(range.start.roundToInt())
                     onNewValue(next)
                 },
                 enabled = enabled && value.roundToInt() > range.start.roundToInt()
@@ -1721,7 +1742,8 @@ private fun TuningRow(
 
             FilledTonalIconButton(
                 onClick = {
-                    val next = (value.roundToInt() + step).coerceAtMost(range.endInclusive.roundToInt())
+                    val cur = value.roundToInt()
+                    val next = (stepUp?.invoke(cur) ?: (cur + step)).coerceAtMost(range.endInclusive.roundToInt())
                     onNewValue(next)
                 },
                 enabled = enabled && value.roundToInt() < range.endInclusive.roundToInt()
