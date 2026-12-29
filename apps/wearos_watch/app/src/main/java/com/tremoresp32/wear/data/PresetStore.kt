@@ -52,13 +52,14 @@ data class TremorPreset(
             "FES", "NEURO", "TPNS2", "TPNS3", "TPNS_PHASE" -> mode
             else -> "FES"
         }
+        val maxInt = if (safeMode == "FES") 500 else 180
         val safeEmd = emdMs.coerceIn(10, 120)
         val safeFreq = neuroFreqHz.coerceIn(5, 20)
         val safePhase = ((fesPhaseDeg % 360) + 360) % 360
-        val safeInt = intensityUs.coerceIn(20, 500)
-        val safeMed = medUs.coerceIn(20, 500)
-        val safeRad = radUs.coerceIn(20, 500)
-        val safeUln = ulnUs.coerceIn(20, 500)
+        val safeInt = intensityUs.coerceIn(20, maxInt)
+        val safeMed = medUs.coerceIn(20, 180)
+        val safeRad = radUs.coerceIn(20, 180)
+        val safeUln = ulnUs.coerceIn(20, 180)
 
         val pkt1 = "MODE,$safeMode;EMD,$safeEmd;FREQ,$safeFreq;PHASE,$safePhase"
         val pkt2 = "INT,$safeInt;INT_CH,MED,$safeMed;INT_CH,RAD,$safeRad;INT_CH,ULN,$safeUln"
@@ -124,9 +125,9 @@ class PresetStore(private val appContext: Context) {
                     fesPhaseDeg = ((o.optInt("fesPhaseDeg", 270) % 360) + 360) % 360,
                     jitterOn = o.optBoolean("jitterOn", false),
                     adaptOn = o.optBoolean("adaptOn", false),
-                    medUs = o.optInt("medUs", 100).coerceIn(20, 500),
-                    radUs = o.optInt("radUs", 100).coerceIn(20, 500),
-                    ulnUs = o.optInt("ulnUs", 100).coerceIn(20, 500),
+                    medUs = o.optInt("medUs", 100).coerceIn(20, 180),
+                    radUs = o.optInt("radUs", 100).coerceIn(20, 180),
+                    ulnUs = o.optInt("ulnUs", 100).coerceIn(20, 180),
                     hasRevE = o.optBoolean("hasRevE", false),
                     targetCurrentMa = o.optDouble("targetCurrentMa", 8.0).toFloat().coerceIn(0.5f, 10.0f),
                     targetHvVolts = o.optInt("targetHvVolts", 80).coerceIn(74, 80),

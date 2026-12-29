@@ -611,7 +611,8 @@ private fun TremorWaveformCanvas(
 
             // Stimulation overlay bar (color-coded by active mux channel)
             if (s.triggering && s.activePulseWidthUs > 0) {
-                val barFrac = (s.activePulseWidthUs / 500f).coerceIn(0.15f, 1f)
+                val maxBarUs = if (s.neuromodMode) 180f else 500f
+                val barFrac = (s.activePulseWidthUs / maxBarUs).coerceIn(0.15f, 1f)
                 val barH = h * barFrac
                 val barColor = when (s.muxCh) {
                     2 -> ColorStimRad
@@ -675,20 +676,22 @@ private fun TuningScreen(state: TremorUiState) {
                 )
             }
 
-            // Intensity (20..500 us, step 10 us)
+            // Intensity (20..500 us FES, 20..180 us NEURO/TPNS; 5 us steps below 60 us)
             item {
+                val maxPulseUs = if (latest.neuromodMode) 180 else 500
+                val shownPulseUs = latest.intensityLimitUs.coerceIn(20, maxPulseUs)
                 StepperRow(
                     title = "Intensity",
-                    valueText = "${latest.intensityLimitUs} µs",
+                    valueText = "$shownPulseUs µs",
                     enabled = connected,
-                    canDec = latest.intensityLimitUs > 20,
-                    canInc = latest.intensityLimitUs < 500,
+                    canDec = shownPulseUs > 20,
+                    canInc = shownPulseUs < maxPulseUs,
                     onDec = {
-                        val next = stepPulseUsDown(latest.intensityLimitUs)
+                        val next = stepPulseUsDown(shownPulseUs, maxPulseUs)
                         TremorRepository.sendCommand("INT,$next")
                     },
                     onInc = {
-                        val next = stepPulseUsUp(latest.intensityLimitUs)
+                        val next = stepPulseUsUp(shownPulseUs, maxPulseUs)
                         TremorRepository.sendCommand("INT,$next")
                     }
                 )
@@ -998,14 +1001,14 @@ private fun StepperRow(
     }
 }
 
-private fun stepPulseUsUp(cur: Int): Int {
+private fun stepPulseUsUp(cur: Int, maxUs: Int = 500): Int {
     val next = if (cur < 60) minOf(60, cur + 5) else cur + 10
-    return next.coerceIn(20, 500)
+    return next.coerceIn(20, maxUs)
 }
 
-private fun stepPulseUsDown(cur: Int): Int {
+private fun stepPulseUsDown(cur: Int, maxUs: Int = 500): Int {
     val next = if (cur <= 60) maxOf(20, cur - 5) else maxOf(60, cur - 10)
-    return next.coerceIn(20, 500)
+    return next.coerceIn(20, maxUs)
 }
 
 @Composable

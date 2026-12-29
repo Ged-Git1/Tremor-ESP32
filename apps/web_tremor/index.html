@@ -1059,7 +1059,7 @@
               <div class="tune-head"><span class="tune-label">Median (MED)</span><span class="tune-val" id="medVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="MED" disabled>−</button>
-                <input type="range" id="medSlider" min="20" max="500" step="5" value="100" disabled>
+                <input type="range" id="medSlider" min="20" max="180" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="MED" disabled>+</button>
               </div>
             </div>
@@ -1067,7 +1067,7 @@
               <div class="tune-head"><span class="tune-label">Radial (RAD)</span><span class="tune-val" id="radVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="RAD" disabled>−</button>
-                <input type="range" id="radSlider" min="20" max="500" step="5" value="100" disabled>
+                <input type="range" id="radSlider" min="20" max="180" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="RAD" disabled>+</button>
               </div>
             </div>
@@ -1075,7 +1075,7 @@
               <div class="tune-head"><span class="tune-label" id="ulnLabel">Ulnar (ULN)</span><span class="tune-val" id="ulnVal">100 µs</span></div>
               <div class="tune-ctrl">
                 <button class="step-btn nerve-dec" data-ch="ULN" disabled>−</button>
-                <input type="range" id="ulnSlider" min="20" max="500" step="5" value="100" disabled>
+                <input type="range" id="ulnSlider" min="20" max="180" step="5" value="100" disabled>
                 <button class="step-btn nerve-inc" data-ch="ULN" disabled>+</button>
               </div>
             </div>
@@ -1223,9 +1223,9 @@
             <div class="guide-item">
               <div class="guide-head">
                 <span class="guide-name">Max Pulse Width (Intensity)</span>
-                <span class="guide-badge muted">20–500 µs</span>
+                <span class="guide-badge muted">20–500 µs (FES) · 20–180 µs (NEURO/TPNS)</span>
               </div>
-              <p class="guide-desc">Global upper pulse-width limit. Always hard-clamped to <strong>≤ 500 µs</strong> in firmware. Entering NEURO/TPNS starts gently at <strong>40 µs</strong> so you can titrate upward comfortably.</p>
+              <p class="guide-desc">Global upper pulse-width limit. Hard-clamped in firmware to <strong>≤ 500 µs</strong> in FES and <strong>≤ 180 µs</strong> in wrist NEURO/TPNS modes. Entering NEURO/TPNS starts gently at <strong>40 µs</strong> so you can titrate upward comfortably.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1279,7 +1279,7 @@
                 <span class="guide-name">Per-Nerve Comfort Ceilings</span>
                 <span class="guide-badge muted">MED / RAD / ULN</span>
               </div>
-              <p class="guide-desc">Independent pulse-width limits (20–500 µs) for each nerve channel in TPNS mode. <strong>Ulnar (ULN)</strong> is enabled only in <strong>3-Ch Rotate</strong> (or when manual bench MUX is set to ULN).</p>
+              <p class="guide-desc">Independent pulse-width limits (20–180 µs) for each nerve channel in TPNS mode. <strong>Ulnar (ULN)</strong> is enabled only in <strong>3-Ch Rotate</strong> (or when manual bench MUX is set to ULN).</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1688,22 +1688,24 @@
   function captureCurrentPreset(slotIndex, customName) {
     const idx = Math.max(0, Math.min(MAX_PRESETS - 1, Number(slotIndex) || 0));
     const trimmed = String(customName || '').trim();
+    const mode = getCurrentModeKey();
+    const maxInt = mode === 'FES' ? MAX_PULSE_FES : MAX_PULSE_NEURO;
     const intRaw = Number($('intSlider').value);
     const emdRaw = Number($('emdSlider').value);
     return {
       name: (trimmed || `Preset ${idx + 1}`).slice(0, 40),
       savedAtMs: Date.now(),
-      mode: getCurrentModeKey(),
-      intensityUs: Math.max(20, Math.min(500, Math.round(intRaw || state.latest.intensityLimitUs || 100))),
+      mode,
+      intensityUs: Math.max(20, Math.min(maxInt, Math.round(intRaw || state.latest.intensityLimitUs || 100))),
       emdMs: Math.max(10, Math.min(120, Math.round(emdRaw || state.latest.emdMs || 45))),
       neuroFreqHz: Math.max(5, Math.min(20, Math.round(state.neuroFreqHz || 10))),
       fesPhaseDeg: ((Math.round(state.fesPhaseDeg || 0) % 360) + 360) % 360,
       jitterOn: Boolean(state.latest.jitterOn),
       adaptOn: Boolean(state.latest.adaptOn),
       nerveUs: {
-        MED: Math.max(20, Math.min(500, Math.round(state.nerveUs.MED || 100))),
-        RAD: Math.max(20, Math.min(500, Math.round(state.nerveUs.RAD || 100))),
-        ULN: Math.max(20, Math.min(500, Math.round(state.nerveUs.ULN || 100)))
+        MED: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(state.nerveUs.MED || 100))),
+        RAD: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(state.nerveUs.RAD || 100))),
+        ULN: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(state.nerveUs.ULN || 100)))
       },
       hasRevE: Boolean(state.latest.dacPresent || state.latest.adcPresent),
       targetCurrentMa: Math.max(0.5, Math.min(10.0, Number((state.targetCurrentMa || 8.0).toFixed(1)))),
@@ -1715,14 +1717,15 @@
   function buildPresetRecallCommands(preset, hwCaps) {
     const caps = hwCaps || { dacPresent: false, adcPresent: false };
     const mode = ['FES', 'NEURO', 'TPNS2', 'TPNS3', 'TPNS_PHASE'].includes(preset.mode) ? preset.mode : 'FES';
+    const maxInt = mode === 'FES' ? MAX_PULSE_FES : MAX_PULSE_NEURO;
     const emd = Math.max(10, Math.min(120, Math.round(preset.emdMs || 45)));
     const freq = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
     const phase = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
-    const intensity = Math.max(20, Math.min(500, Math.round(preset.intensityUs || 100)));
+    const intensity = Math.max(20, Math.min(maxInt, Math.round(preset.intensityUs || 100)));
     const n = preset.nerveUs || {};
-    const med = Math.max(20, Math.min(500, Math.round(n.MED || intensity)));
-    const rad = Math.max(20, Math.min(500, Math.round(n.RAD || intensity)));
-    const uln = Math.max(20, Math.min(500, Math.round(n.ULN || intensity)));
+    const med = Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(n.MED || intensity)));
+    const rad = Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(n.RAD || intensity)));
+    const uln = Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(n.ULN || intensity)));
 
     // Packet 1 MUST run first: MODE,NEURO/TPNS* resets max_pulse_us on transition in firmware
     const pkt1 = `MODE,${mode};EMD,${emd};FREQ,${freq};PHASE,${phase}`;
@@ -1787,9 +1790,9 @@
     state.fesPhaseDeg = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
     if (preset.nerveUs) {
       state.nerveUs = {
-        MED: Math.max(20, Math.min(500, Math.round(preset.nerveUs.MED || preset.intensityUs || 100))),
-        RAD: Math.max(20, Math.min(500, Math.round(preset.nerveUs.RAD || preset.intensityUs || 100))),
-        ULN: Math.max(20, Math.min(500, Math.round(preset.nerveUs.ULN || preset.intensityUs || 100)))
+        MED: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(preset.nerveUs.MED || preset.intensityUs || 100))),
+        RAD: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(preset.nerveUs.RAD || preset.intensityUs || 100))),
+        ULN: Math.max(20, Math.min(MAX_PULSE_NEURO, Math.round(preset.nerveUs.ULN || preset.intensityUs || 100)))
       };
     }
     if (preset.hasRevE && caps.dacPresent) {
@@ -2402,11 +2405,17 @@
       return;
     }
     if (cmd.startsWith('EMD,')) { ds.emdMs = Number(cmd.slice(4)); handleIncomingLine(`{"ok":1,"emdMs":${ds.emdMs}}`); return; }
-    if (cmd.startsWith('INT,')) { ds.intensityUs = Number(cmd.slice(4)); handleIncomingLine(`{"ok":1,"intensityUs":${ds.intensityUs}}`); return; }
+    if (cmd.startsWith('INT,')) {
+      const cap = ds.neuromod ? MAX_PULSE_NEURO : MAX_PULSE_FES;
+      ds.intensityUs = Math.max(20, Math.min(cap, Number(cmd.slice(4))));
+      handleIncomingLine(`{"ok":1,"intensityUs":${ds.intensityUs}}`);
+      return;
+    }
     if (cmd.startsWith('INT_CH,')) {
       const [, ch, us] = cmd.split(',');
       const idx = { MED: 1, RAD: 2, ULN: 3 }[ch] || 1;
-      handleIncomingLine(`{"ok":1,"ch":${idx},"us":${Number(us)}}`);
+      const clamped = Math.max(20, Math.min(MAX_PULSE_NEURO, Number(us)));
+      handleIncomingLine(`{"ok":1,"ch":${idx},"us":${clamped}}`);
       return;
     }
     if (cmd.startsWith('FREQ,')) { ds.neuroHz = Number(cmd.slice(5)); handleIncomingLine(`{"ok":1,"neuroHz":${ds.neuroHz}}`); return; }
@@ -2825,13 +2834,21 @@
       }
     }
 
+    const maxInt = currentMaxPulseUs();
+    if ($('intSlider').max !== String(maxInt)) {
+      $('intSlider').max = String(maxInt);
+      if (Number($('intSlider').value) > maxInt) $('intSlider').value = String(maxInt);
+      $('intVal').textContent = `${$('intSlider').value} µs`;
+    }
     drawLiveCanvas();
   }
 
   function renderTuning() {
     const l = state.latest;
+    const maxInt = currentMaxPulseUs();
+    $('intSlider').max = String(maxInt);
     if (document.activeElement !== $('intSlider')) {
-      $('intSlider').value = Math.max(20, Math.min(500, l.intensityLimitUs || 100));
+      $('intSlider').value = Math.max(20, Math.min(maxInt, l.intensityLimitUs || 100));
     }
     $('intVal').textContent = `${$('intSlider').value} µs`;
     if (document.activeElement !== $('emdSlider')) {
@@ -2859,6 +2876,9 @@
     if (document.activeElement !== $('hvSlider')) {
       $('hvSlider').value = Math.round(state.targetHvVolts);
     }
+    state.nerveUs.MED = Math.max(20, Math.min(MAX_PULSE_NEURO, state.nerveUs.MED));
+    state.nerveUs.RAD = Math.max(20, Math.min(MAX_PULSE_NEURO, state.nerveUs.RAD));
+    state.nerveUs.ULN = Math.max(20, Math.min(MAX_PULSE_NEURO, state.nerveUs.ULN));
     $('medVal').textContent = `${state.nerveUs.MED} µs`;
     $('radVal').textContent = `${state.nerveUs.RAD} µs`;
     $('ulnVal').textContent = `${state.nerveUs.ULN} µs`;
@@ -2982,7 +3002,8 @@
           ? 'rgba(34, 197, 94, 0.55)'
           : 'rgba(245, 158, 11, 0.55)';
         const x = (startIdx + i) * stepX;
-        const barH = Math.min(h * 0.42, (pw / 500) * h * 0.42);
+        const maxBarUs = samples[i].neuromodMode ? MAX_PULSE_NEURO : MAX_PULSE_FES;
+        const barH = Math.min(h * 0.42, (pw / maxBarUs) * h * 0.42);
         ctx.fillRect(x - 1, h - barH, Math.max(2, stepX * 0.7), barH);
       }
     }
@@ -3129,17 +3150,22 @@
     renderLiveUpdate();
   };
 
-  // Pulse width helpers: 5 µs steps below 60 µs, 10 µs steps from 60..500 µs
-  function snapPulseUs(v) {
-    const c = Math.max(20, Math.min(500, Number(v) || 20));
-    return c < 60 ? Math.round(c / 5) * 5 : Math.min(500, Math.round(c / 10) * 10);
+  // Pulse width helpers: 5 µs steps below 60 µs, 10 µs steps up to mode max (FES 500 µs, NEURO/TPNS 180 µs)
+  const MAX_PULSE_FES = 500;
+  const MAX_PULSE_NEURO = 180;
+  function currentMaxPulseUs() {
+    return state.latest.neuromodMode ? MAX_PULSE_NEURO : MAX_PULSE_FES;
   }
-  function stepPulseUsUp(cur) {
-    const c = snapPulseUs(cur);
-    return c < 60 ? Math.min(60, c + 5) : Math.min(500, c + 10);
+  function snapPulseUs(v, maxUs = MAX_PULSE_FES) {
+    const c = Math.max(20, Math.min(maxUs, Number(v) || 20));
+    return c < 60 ? Math.round(c / 5) * 5 : Math.min(maxUs, Math.round(c / 10) * 10);
   }
-  function stepPulseUsDown(cur) {
-    const c = snapPulseUs(cur);
+  function stepPulseUsUp(cur, maxUs = MAX_PULSE_FES) {
+    const c = snapPulseUs(cur, maxUs);
+    return c < 60 ? Math.min(60, c + 5) : Math.min(maxUs, c + 10);
+  }
+  function stepPulseUsDown(cur, maxUs = MAX_PULSE_FES) {
+    const c = snapPulseUs(cur, maxUs);
     return c <= 60 ? Math.max(20, c - 5) : Math.max(60, c - 10);
   }
 
@@ -3161,26 +3187,26 @@
   {
     const sl = $('intSlider');
     sl.addEventListener('input', () => {
-      const v = snapPulseUs(sl.value);
+      const v = snapPulseUs(sl.value, currentMaxPulseUs());
       sl.value = v;
       $('intVal').textContent = `${v} µs`;
     });
     sl.addEventListener('change', () => {
-      const v = snapPulseUs(sl.value);
+      const v = snapPulseUs(sl.value, currentMaxPulseUs());
       sl.value = v;
       $('intVal').textContent = `${v} µs`;
       state.latest.intensityLimitUs = v;
       sendCommand(`INT,${v}`);
     });
     $('intDecBtn').onclick = () => {
-      const next = stepPulseUsDown(sl.value);
+      const next = stepPulseUsDown(sl.value, currentMaxPulseUs());
       sl.value = next;
       $('intVal').textContent = `${next} µs`;
       state.latest.intensityLimitUs = next;
       sendCommand(`INT,${next}`);
     };
     $('intIncBtn').onclick = () => {
-      const next = stepPulseUsUp(sl.value);
+      const next = stepPulseUsUp(sl.value, currentMaxPulseUs());
       sl.value = next;
       $('intVal').textContent = `${next} µs`;
       state.latest.intensityLimitUs = next;
@@ -3226,12 +3252,12 @@
     const key = ch.toLowerCase();
     const sl = $(`${key}Slider`);
     sl.addEventListener('input', () => {
-      const v = snapPulseUs(sl.value);
+      const v = snapPulseUs(sl.value, MAX_PULSE_NEURO);
       sl.value = v;
       $(`${key}Val`).textContent = `${v} µs`;
     });
     sl.addEventListener('change', () => {
-      const v = snapPulseUs(sl.value);
+      const v = snapPulseUs(sl.value, MAX_PULSE_NEURO);
       sl.value = v;
       state.nerveUs[ch] = v;
       sendCommand(`INT_CH,${ch},${v}`);
@@ -3240,7 +3266,7 @@
   document.querySelectorAll('.nerve-dec').forEach((b) => {
     b.onclick = () => {
       const ch = b.dataset.ch;
-      const next = stepPulseUsDown(state.nerveUs[ch]);
+      const next = stepPulseUsDown(state.nerveUs[ch], MAX_PULSE_NEURO);
       state.nerveUs[ch] = next;
       sendCommand(`INT_CH,${ch},${next}`);
       renderTuning();
@@ -3249,7 +3275,7 @@
   document.querySelectorAll('.nerve-inc').forEach((b) => {
     b.onclick = () => {
       const ch = b.dataset.ch;
-      const next = stepPulseUsUp(state.nerveUs[ch]);
+      const next = stepPulseUsUp(state.nerveUs[ch], MAX_PULSE_NEURO);
       state.nerveUs[ch] = next;
       sendCommand(`INT_CH,${ch},${next}`);
       renderTuning();

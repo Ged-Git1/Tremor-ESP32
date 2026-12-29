@@ -195,25 +195,26 @@ const float TAU_MAX  = 0.120f;
 const float TAU_STEP = 0.005f;
 volatile float tau_emd = 0.045f;
 
-const int MIN_PULSE_US        = 20;
-const int MAX_PULSE_CEILING   = 500;
-const int INTENSITY_FINE_MAX  = 60;
-const int INTENSITY_STEP_FINE = 5;
-const int INTENSITY_STEP      = 10;
-volatile int max_pulse_us     = 100;
+const int MIN_PULSE_US            = 20;
+const int MAX_PULSE_CEILING       = 500;
+const int NEURO_MAX_PULSE_CEILING = 180; // Wrist neuromodulation ceiling (NEURO & TPNS)
+const int INTENSITY_FINE_MAX      = 60;
+const int INTENSITY_STEP_FINE     = 5;
+const int INTENSITY_STEP          = 10;
+volatile int max_pulse_us         = 100;
 
-static int stepPulseWidthUp(int cur) {
+static int stepPulseWidthUp(int cur, int ceiling) {
   int step = (cur < INTENSITY_FINE_MAX) ? INTENSITY_STEP_FINE : INTENSITY_STEP;
   int next = cur + step;
   if (cur < INTENSITY_FINE_MAX && next > INTENSITY_FINE_MAX) next = INTENSITY_FINE_MAX;
-  return constrain(next, MIN_PULSE_US, MAX_PULSE_CEILING);
+  return constrain(next, MIN_PULSE_US, ceiling);
 }
 
-static int stepPulseWidthDown(int cur) {
+static int stepPulseWidthDown(int cur, int ceiling) {
   int step = (cur <= INTENSITY_FINE_MAX) ? INTENSITY_STEP_FINE : INTENSITY_STEP;
   int next = cur - step;
   if (cur > INTENSITY_FINE_MAX && next < INTENSITY_FINE_MAX) next = INTENSITY_FINE_MAX;
-  return constrain(next, MIN_PULSE_US, MAX_PULSE_CEILING);
+  return constrain(next, MIN_PULSE_US, ceiling);
 }
 
 const float MAX_TREMOR_ACCEL = 2.0f;
@@ -342,8 +343,8 @@ static void resetAdaptScale() {
   adaptResetPending = true;
 }
 
-static int applyAdaptScale(int chMaxUs) {
-  int clamped = constrain(chMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING);
+static int applyAdaptScale(int chMaxUs, int ceiling) {
+  int clamped = constrain(chMaxUs, MIN_PULSE_US, ceiling);
   if (!adaptEnabled) return clamped;
   int scaled = (clamped * (int)adaptScalePct) / 100;
   return constrain(scaled, MIN_PULSE_US, clamped);
@@ -410,7 +411,7 @@ static void markPendingSave() {
 }
 
 static void syncAllNerveCeilings(int us, bool clearOverrides) {
-  int clamped = constrain(us, MIN_PULSE_US, MAX_PULSE_CEILING);
+  int clamped = constrain(us, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   for (int i = 0; i < 3; i++) {
     nerveMaxPulseUs[i] = clamped;
     if (clearOverrides) nerveOverrideSet[i] = false;
@@ -421,6 +422,9 @@ static void syncAllNerveCeilings(int us, bool clearOverrides) {
 // OPERATING MODE & BLE COMMAND CHANNEL
 // ============================================================================
 volatile uint8_t neuromodMode = 0;          // 0 = FES tremor counteraction, 1 = neuromodulation
+static int activeMaxPulseCeiling() {
+  return neuromodMode ? NEURO_MAX_PULSE_CEILING : MAX_PULSE_CEILING;
+}
 portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool cmdPending = false;           // Set by BLE write callback (NimBLE host task)
 const uint16_t CMD_BUF_LEN = 128;
@@ -713,12 +717,15 @@ void handleBleCommand(char *cmd) {
     } else if (!strncasecmp(tok, "INT,", 4)) {
       int us = atoi(tok + 4);
       if (us >= MIN_PULSE_US && us <= MAX_PULSE_CEILING) {
+        int modeCeil = activeMaxPulseCeiling();
+        if (us > modeCeil) us = modeCeil;
         max_pulse_us = us;
-        // Keep single-channel MED ceiling & non-overridden TPNS channels synced
+        // Keep single-channel MED ceiling & non-overridden TPNS channels synced (capped at 180 us for wrist nerve)
         bool singleChMode = (!neuromodMode || tpnsPattern == 0);
+        int chUs = min(us, NEURO_MAX_PULSE_CEILING);
         for (int i = 0; i < 3; i++) {
           if (!nerveOverrideSet[i] || (singleChMode && i == 0)) {
-            nerveMaxPulseUs[i] = us;
+            nerveMaxPulseUs[i] = chUs;
           }
         }
         resetAdaptScale();
@@ -727,7 +734,7 @@ void handleBleCommand(char *cmd) {
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"intensityUs\":%d}", us);
         bleNotify(resp);
       } else {
-        bleNotify("{\"ok\":0,\"err\":\"INT range 20-500 us\"}");
+        bleNotify("{\"ok\":0,\"err\":\"INT range 20-500 us (NEURO/TPNS max 180)\"}");
       }
     } else if (!strncasecmp(tok, "INT_CH,", 7)) {
       char *p = tok + 7;
@@ -737,6 +744,7 @@ void handleBleCommand(char *cmd) {
       else if (!strncasecmp(p, "ULN,", 4)) { ch = 2; p += 4; }
       int us = atoi(p);
       if (ch >= 0 && us >= MIN_PULSE_US && us <= MAX_PULSE_CEILING) {
+        if (us > NEURO_MAX_PULSE_CEILING) us = NEURO_MAX_PULSE_CEILING;
         nerveMaxPulseUs[ch] = us;
         nerveOverrideSet[ch] = true;
         resetAdaptScale();
@@ -745,7 +753,7 @@ void handleBleCommand(char *cmd) {
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"ch\":%d,\"us\":%d}", ch + 1, us);
         bleNotify(resp);
       } else {
-        bleNotify("{\"ok\":0,\"err\":\"INT_CH use MED|RAD|ULN,20-500\"}");
+        bleNotify("{\"ok\":0,\"err\":\"INT_CH use MED|RAD|ULN,20-180\"}");
       }
     } else if (!strncasecmp(tok, "JITTER,", 7)) {
       char *arg = tok + 7;
@@ -1043,7 +1051,9 @@ void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
   else if (tick > 0 || emsBurstActive) {
     if (tick == 0) {
       // Latch and hard-clamp exact pulse width in µs once per biphasic cycle
+      const uint16_t modeCeil = neuromodMode ? (uint16_t)NEURO_MAX_PULSE_CEILING : (uint16_t)MAX_PULSE_CEILING;
       uint16_t clampedUs = pulseWidthUs;
+      if (clampedUs > modeCeil)                    clampedUs = modeCeil;
       if (clampedUs > (uint16_t)MAX_PULSE_CEILING) clampedUs = (uint16_t)MAX_PULSE_CEILING;
       if (clampedUs < (uint16_t)MIN_PULSE_US)      clampedUs = (uint16_t)MIN_PULSE_US;
       latchedWholeTicks = (uint16_t)(clampedUs / EMS_TICK_US);
@@ -1853,11 +1863,11 @@ void vControlTask(void *pvParameters) {
           applyMuxChannelSafe(desiredCh);
         } else {
           uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
-          int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
-          int scaledChMaxUs = applyAdaptScale(chMaxUs);
+          int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+          int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
           bool inPhaseWin = inPrimaryHalf ? (fabsf(diff) <= WINDOW_RAD) : (fabsf(diffAlt) <= WINDOW_RAD);
           rawTrigger = inPhaseWin && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
-          activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING) : 0;
+          activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING) : 0;
         }
       }
     } else if (modeSnap) {
@@ -1892,17 +1902,17 @@ void vControlTask(void *pvParameters) {
           neuroScheduleSample = 0;
           tpnsStep = (uint8_t)((tpnsStep + 1) % 6);
         }
-        // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS uses per-nerve ceiling
+        // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS uses per-nerve ceiling (all capped at 180 us)
         int chMaxUs;
         if (patSnap == 0) {
-          chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, MAX_PULSE_CEILING);
+          chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
         } else {
           uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
-          chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, MAX_PULSE_CEILING);
+          chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
         }
-        int scaledChMaxUs = applyAdaptScale(chMaxUs);
+        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
         rawTrigger = !switchedThisTick && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
-        activePulseWidth = constrain(scaledChMaxUs, MIN_PULSE_US, MAX_PULSE_CEILING);
+        activePulseWidth = constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
       }
     } else {
       // ---- FES mode: phase-locked tremor-synchronised burst (MED channel) ----
@@ -1916,7 +1926,7 @@ void vControlTask(void *pvParameters) {
         }
       }
       int chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, MAX_PULSE_CEILING);
-      int scaledChMaxUs = applyAdaptScale(chMaxUs);
+      int scaledChMaxUs = applyAdaptScale(chMaxUs, MAX_PULSE_CEILING);
       rawTrigger = !switchedThisTick && !suppressed && !inStandby && isLocked && !muxSwitchingGuard && (fabsf(diff) <= WINDOW_RAD) && (scaledChMaxUs >= MIN_PULSE_US);
       if (rawTrigger) {
         float constrainedMag = constrain(tremorAmp, TREMOR_THRESHOLD, MAX_TREMOR_ACCEL);
@@ -2117,13 +2127,14 @@ void vTelemetryTask(void *pvParameters) {
 
       if (lastIntInc == HIGH && currIntInc == LOW) {
         resetAdaptScale();
-        int nextMax = stepPulseWidthUp(max_pulse_us);
+        int ceilUs = activeMaxPulseCeiling();
+        int nextMax = stepPulseWidthUp(max_pulse_us, ceilUs);
         if (nextMax != max_pulse_us) {
           max_pulse_us = nextMax;
           bool singleCh = (!neuromodMode || tpnsPattern == 0);
           for (int i = 0; i < 3; i++) {
             if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
-              nerveMaxPulseUs[i] = stepPulseWidthUp((int)nerveMaxPulseUs[i]);
+              nerveMaxPulseUs[i] = stepPulseWidthUp((int)nerveMaxPulseUs[i], NEURO_MAX_PULSE_CEILING);
             }
           }
           markPendingSave();
@@ -2131,13 +2142,14 @@ void vTelemetryTask(void *pvParameters) {
       }
       if (lastIntDec == HIGH && currIntDec == LOW) {
         resetAdaptScale();
-        int nextMax = stepPulseWidthDown(max_pulse_us);
+        int ceilUs = activeMaxPulseCeiling();
+        int nextMax = stepPulseWidthDown(max_pulse_us, ceilUs);
         if (nextMax != max_pulse_us) {
           max_pulse_us = nextMax;
           bool singleCh = (!neuromodMode || tpnsPattern == 0);
           for (int i = 0; i < 3; i++) {
             if (!nerveOverrideSet[i] || (singleCh && i == 0)) {
-              nerveMaxPulseUs[i] = stepPulseWidthDown((int)nerveMaxPulseUs[i]);
+              nerveMaxPulseUs[i] = stepPulseWidthDown((int)nerveMaxPulseUs[i], NEURO_MAX_PULSE_CEILING);
             }
           }
           markPendingSave();
@@ -2513,15 +2525,17 @@ void setup() {
 
   prefs.begin("tremor_cal", false);
   tau_emd = constrain(prefs.getFloat("tau_emd", 0.045f), TAU_MIN, TAU_MAX);
-  max_pulse_us = constrain(prefs.getInt("max_pulse", 100), MIN_PULSE_US, MAX_PULSE_CEILING);
   neuromodMode = prefs.getUInt("neuromod", 0) ? 1 : 0;
+  int bootCeil = activeMaxPulseCeiling();
+  max_pulse_us = constrain(prefs.getInt("max_pulse", 100), MIN_PULSE_US, bootCeil);
   neuroFreqHz = (uint8_t)constrain((int)prefs.getUInt("neuro_freq", NEURO_FREQ_DEFAULT_HZ), NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
   jitterEnabled = prefs.getUInt("jitter", 0) ? 1 : 0;
   adaptEnabled = prefs.getUInt("adapt", 0) ? 1 : 0;
   adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 60, 600);
-  nerveMaxPulseUs[0] = constrain(prefs.getInt("np0", max_pulse_us), MIN_PULSE_US, MAX_PULSE_CEILING);
-  nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", max_pulse_us), MIN_PULSE_US, MAX_PULSE_CEILING);
-  nerveMaxPulseUs[2] = constrain(prefs.getInt("np2", max_pulse_us), MIN_PULSE_US, MAX_PULSE_CEILING);
+  int nerveDef = min((int)max_pulse_us, NEURO_MAX_PULSE_CEILING);
+  nerveMaxPulseUs[0] = constrain(prefs.getInt("np0", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+  nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+  nerveMaxPulseUs[2] = constrain(prefs.getInt("np2", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   fesPhaseDeg = (uint16_t)(prefs.getUInt("fes_phase", 270) % 360);
   uint8_t loadedPat = (uint8_t)constrain((int)prefs.getUInt("tpns_pat", 0), 0, 4);
   tpnsPattern = (loadedPat == 1) ? 0 : loadedPat;

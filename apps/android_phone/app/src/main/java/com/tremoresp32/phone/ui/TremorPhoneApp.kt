@@ -503,9 +503,9 @@ private fun TpnsAdaptiveCard(
     radMaxUs: Int,
     ulnMaxUs: Int
 ) {
-    var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 500f)) }
-    var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 500f)) }
-    var ulnUs by remember(ulnMaxUs) { mutableStateOf(ulnMaxUs.toFloat().coerceIn(20f, 500f)) }
+    var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 180f)) }
+    var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 180f)) }
+    var ulnUs by remember(ulnMaxUs) { mutableStateOf(ulnMaxUs.toFloat().coerceIn(20f, 180f)) }
     var localPhaseDeg by remember(fesPhaseDeg) { mutableStateOf(fesPhaseDeg.coerceIn(0, 359)) }
 
     Card(
@@ -670,11 +670,11 @@ private fun TpnsAdaptiveCard(
                     label = "Median (MED)",
                     valueText = "${medUs.toInt()} µs",
                     value = medUs,
-                    range = 20f..500f,
+                    range = 20f..180f,
                     step = 10,
                     enabled = enabled,
-                    stepDown = ::stepPulseUsDown,
-                    stepUp = ::stepPulseUsUp,
+                    stepDown = { stepPulseUsDown(it, 180) },
+                    stepUp = { stepPulseUsUp(it, 180) },
                     onNewValue = { v ->
                         medUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("MED", v)
@@ -685,11 +685,11 @@ private fun TpnsAdaptiveCard(
                     label = "Radial (RAD)",
                     valueText = "${radUs.toInt()} µs",
                     value = radUs,
-                    range = 20f..500f,
+                    range = 20f..180f,
                     step = 10,
                     enabled = enabled,
-                    stepDown = ::stepPulseUsDown,
-                    stepUp = ::stepPulseUsUp,
+                    stepDown = { stepPulseUsDown(it, 180) },
+                    stepUp = { stepPulseUsUp(it, 180) },
                     onNewValue = { v ->
                         radUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("RAD", v)
@@ -700,11 +700,11 @@ private fun TpnsAdaptiveCard(
                     label = if (tpnsPattern == 3) "Ulnar (ULN)" else "Ulnar (ULN • 3-Ch only)",
                     valueText = "${ulnUs.toInt()} µs",
                     value = ulnUs,
-                    range = 20f..500f,
+                    range = 20f..180f,
                     step = 10,
                     enabled = enabled && tpnsPattern == 3,
-                    stepDown = ::stepPulseUsDown,
-                    stepUp = ::stepPulseUsUp,
+                    stepDown = { stepPulseUsDown(it, 180) },
+                    stepUp = { stepPulseUsUp(it, 180) },
                     onNewValue = { v ->
                         ulnUs = v.toFloat()
                         TremorRepository.updateNerveMaxUs("ULN", v)
@@ -1599,7 +1599,8 @@ private fun TremorPhoneWaveformCanvas(
             val y = midY - norm * (h * 0.44f)
 
             if (s.triggering && s.activePulseWidthUs > 0) {
-                val barFrac = (s.activePulseWidthUs / 500f).coerceIn(0.12f, 1f)
+                val maxBarUs = if (s.neuromodMode) 180f else 500f
+                val barFrac = (s.activePulseWidthUs / maxBarUs).coerceIn(0.12f, 1f)
                 val barH = h * barFrac
                 val barColor = when (s.muxCh) {
                     2 -> ColorStimRad
@@ -1642,15 +1643,17 @@ private fun TuningCard(
         ) {
             Text("Stimulation Tuning", fontWeight = FontWeight.SemiBold, color = Color(0xFF94A3B8), fontSize = 12.sp)
 
+            val maxPulseUs = if (latest.neuromodMode) 180 else 500
+            val shownPulseUs = latest.intensityLimitUs.coerceIn(20, maxPulseUs)
             TuningRow(
                 label = "Intensity (Pulse Width)",
-                valueText = "${latest.intensityLimitUs} µs",
-                value = latest.intensityLimitUs.toFloat(),
-                range = 20f..500f,
+                valueText = "$shownPulseUs µs",
+                value = shownPulseUs.toFloat(),
+                range = 20f..maxPulseUs.toFloat(),
                 step = 10,
                 enabled = enabled,
-                stepDown = ::stepPulseUsDown,
-                stepUp = ::stepPulseUsUp,
+                stepDown = { stepPulseUsDown(it, maxPulseUs) },
+                stepUp = { stepPulseUsUp(it, maxPulseUs) },
                 onNewValue = { v -> TremorRepository.sendCommand("INT,$v") }
             )
 
@@ -1680,14 +1683,14 @@ private fun TuningCard(
     }
 }
 
-private fun stepPulseUsUp(cur: Int): Int {
+private fun stepPulseUsUp(cur: Int, maxUs: Int = 500): Int {
     val next = if (cur < 60) minOf(60, cur + 5) else cur + 10
-    return next.coerceIn(20, 500)
+    return next.coerceIn(20, maxUs)
 }
 
-private fun stepPulseUsDown(cur: Int): Int {
+private fun stepPulseUsDown(cur: Int, maxUs: Int = 500): Int {
     val next = if (cur <= 60) maxOf(20, cur - 5) else maxOf(60, cur - 10)
-    return next.coerceIn(20, 500)
+    return next.coerceIn(20, maxUs)
 }
 
 @Composable
@@ -1948,10 +1951,10 @@ private fun GuideTab(modifier: Modifier = Modifier) {
             GuideSectionCard(title = "Stimulation & Timing Options", subtitle = "Auto-gated by mode") {
                 GuideEntryRow(
                     title = "Max Pulse Width (Intensity)",
-                    badge = "20–500 µs",
+                    badge = "20–500 µs FES · 20–180 µs NEURO/TPNS",
                     badgeBg = Color(0xFF1E293B),
                     badgeFg = Color(0xFFCBD5E1),
-                    description = "Global upper pulse-width limit, hard-clamped to ≤ 500 µs in firmware. Entering NEURO/TPNS starts gently at 40 µs so you can titrate upward comfortably."
+                    description = "Global upper pulse-width limit, hard-clamped in firmware to ≤ 500 µs in FES and ≤ 180 µs in wrist NEURO/TPNS modes. Entering NEURO/TPNS starts gently at 40 µs so you can titrate upward comfortably."
                 )
                 GuideEntryRow(
                     title = "FES EMD Delay",
@@ -1998,7 +2001,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "MED/RAD/ULN",
                     badgeBg = Color(0xFF1E293B),
                     badgeFg = Color(0xFFCBD5E1),
-                    description = "Independent pulse-width ceilings (20–500 µs) per nerve channel in TPNS mode. Ulnar (ULN) is enabled only in 3-Ch Rotate."
+                    description = "Independent pulse-width ceilings (20–180 µs) per nerve channel in TPNS mode. Ulnar (ULN) is enabled only in 3-Ch Rotate."
                 )
                 GuideEntryRow(
                     title = "Calibrate (10s FFT) & Summary",

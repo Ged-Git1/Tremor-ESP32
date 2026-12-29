@@ -30,7 +30,7 @@ class PresetRecallTest {
         val noHw = preset.buildRecallPackets(dacPresent = false, adcPresent = false)
         assertEquals(4, noHw.size)
         assertEquals("MODE,TPNS3;EMD,55;FREQ,12;PHASE,180", noHw[0])
-        assertEquals("INT,210;INT_CH,MED,210;INT_CH,RAD,180;INT_CH,ULN,130", noHw[1])
+        assertEquals("INT,180;INT_CH,MED,180;INT_CH,RAD,180;INT_CH,ULN,130", noHw[1])
         assertEquals("JITTER,1;ADAPT,0", noHw[2])
         assertFalse(noHw[2].contains("CURR,"))
         assertFalse(noHw[2].contains("HV,"))
@@ -41,5 +41,9 @@ class PresetRecallTest {
         val fullHw = preset.buildRecallPackets(dacPresent = true, adcPresent = true)
         assertEquals("JITTER,1;ADAPT,0;CURR,6.5;HV,76;OPENLEAD,1", fullHw[2])
         fullHw.forEach { assertTrue("Packet too long: $it", it.length < 120) }
+
+        val fesPreset = preset.copy(mode = "FES", intensityUs = 450)
+        val fesPackets = fesPreset.buildRecallPackets(dacPresent = false, adcPresent = false)
+        assertTrue(fesPackets[1].startsWith("INT,450;"))
     }
 }
