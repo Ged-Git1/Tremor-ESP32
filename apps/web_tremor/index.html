@@ -621,6 +621,97 @@
 
   .hidden { display: none !important; }
   .muted { color: var(--text-muted); font-size: 11.5px; }
+
+  /* Presets screen */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  @media (min-width: 760px) {
+    .preset-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  .preset-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .preset-card.filled {
+    border-color: rgba(45, 212, 191, 0.35);
+  }
+  .preset-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .preset-slot {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--teal-bright);
+    text-transform: uppercase;
+  }
+  .preset-slot.empty { color: var(--text-muted); }
+  .preset-name-input {
+    width: 100%;
+    background: var(--bg-inset);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 7px 11px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    outline: none;
+  }
+  .preset-name-input:focus { border-color: var(--teal-bright); }
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--bg-inset);
+    border: 1px solid #1E293B;
+    color: var(--text-sec);
+    font-variant-numeric: tabular-nums;
+  }
+  .chip.mode {
+    background: rgba(13, 148, 136, 0.22);
+    border-color: rgba(45, 212, 191, 0.45);
+    color: #99F6E4;
+  }
+  .chip.accent {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #BAE6FD;
+  }
+  .chip.amber {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #FDE68A;
+  }
+  .preset-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 2px;
+  }
+  .preset-actions > button { flex: 1; }
+  .preset-actions > button.btn-clear-slot { flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -661,6 +752,7 @@
   <!-- TABS -->
   <nav class="tabs" role="tablist">
     <button class="tab-btn active" id="tabDashBtn" role="tab" aria-selected="true">Dashboard</button>
+    <button class="tab-btn" id="tabPresetsBtn" role="tab" aria-selected="false">Presets (<span id="presetsCount">0</span>/5)</button>
     <button class="tab-btn" id="tabRecBtn" role="tab" aria-selected="false">Recordings &amp; Console (<span id="recCount">0</span>)</button>
   </nav>
 
@@ -939,6 +1031,34 @@
     </div>
   </main>
 
+  <!-- ==================== PRESETS TAB ==================== -->
+  <section id="tabPresets" class="hidden">
+    <div class="grid">
+      <div class="card stack-sm">
+        <div class="card-header" style="margin-bottom:2px;">
+          <div>
+            <h2 class="card-title">Custom Configuration Presets (Up to 5)</h2>
+            <div class="card-meta" style="margin-top:2px;">Saved locally in this browser. Recall applies mode, intensity, timing, per-nerve ceilings, Jitter/Adapt, and Rev D/E limits.</div>
+          </div>
+          <div class="btn-row-tight" style="flex:0 0 auto;">
+            <input type="file" id="importPresetsInput" accept=".json,application/json" class="hidden">
+            <button id="importPresetsBtn" class="btn-outline btn-sm">Import JSON</button>
+            <button id="exportPresetsBtn" class="btn-outline btn-sm">Export JSON</button>
+          </div>
+        </div>
+        <div class="sub-label">Current Active Settings (what "Save Current" will store)</div>
+        <div class="preset-chips" id="currentPresetChips"></div>
+      </div>
+
+      <div class="preset-grid" id="presetsGrid"></div>
+
+      <div class="feedback-bar" style="margin-top:0;">
+        <span id="presetsFeedback">Save up to 5 named setups for one-tap recall.</span>
+        <span class="muted">Stored in localStorage</span>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== RECORDINGS & CONSOLE TAB ==================== -->
   <section id="tabRec" class="hidden">
     <div class="grid">
@@ -1012,6 +1132,8 @@
   const MAX_HISTORY_ENTRIES = 90;
   const MAX_CONSOLE_LINES = 300;
   const HISTORY_STORAGE_KEY = 'tremor_esp32_session_history_v1';
+  const PRESETS_STORAGE_KEY = 'tremor_esp32_presets_v1';
+  const MAX_PRESETS = 5;
 
   const CSV_HEADER =
     'timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec,gyroMag,bandPwr,domAxis,muxCh,jitterOn,adaptOn,dacPresent,adcPresent,senseTapMv,contactOk,deviceId';
@@ -1168,6 +1290,7 @@
     recStartMs: 0,
     recordings: [], // { name, sizeBytes, sampleCount, timestampMs, url, blob }
     history: loadHistory(),
+    presets: loadPresets(),
     otaSupported: false,
     otaActive: false,
     otaBytes: null,
@@ -1242,6 +1365,174 @@
     saveHistory(list);
     renderTrends();
     setFeedback(`Saved session comfort rating: ${clamped}/5`);
+  }
+
+  // ---- Custom Presets Persistence & Safe Ordered Recall ----
+  function loadPresets() {
+    const empty = Array.from({ length: MAX_PRESETS }, () => null);
+    try {
+      const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
+      if (!raw) return empty;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return empty;
+      for (let i = 0; i < MAX_PRESETS; i++) {
+        const p = arr[i];
+        if (p && typeof p === 'object' && p.mode) {
+          empty[i] = p;
+        }
+      }
+      return empty;
+    } catch {
+      return empty;
+    }
+  }
+
+  function savePresetsToStorage() {
+    try {
+      localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(state.presets));
+    } catch { /* ignore quota errors */ }
+  }
+
+  function getCurrentModeKey() {
+    if (!state.latest.neuromodMode) return 'FES';
+    if (state.tpnsPattern === 2) return 'TPNS2';
+    if (state.tpnsPattern === 3) return 'TPNS3';
+    if (state.tpnsPattern === 4) return 'TPNS_PHASE';
+    return 'NEURO';
+  }
+
+  function formatModeLabel(mode) {
+    if (mode === 'TPNS2') return 'TPNS 2-Ch';
+    if (mode === 'TPNS3') return 'TPNS 3-Ch';
+    if (mode === 'TPNS_PHASE') return 'Phase Alt';
+    if (mode === 'NEURO') return 'NEURO';
+    return 'FES';
+  }
+
+  function captureCurrentPreset(slotIndex, customName) {
+    const idx = Math.max(0, Math.min(MAX_PRESETS - 1, Number(slotIndex) || 0));
+    const trimmed = String(customName || '').trim();
+    const intRaw = Number($('intSlider').value);
+    const emdRaw = Number($('emdSlider').value);
+    return {
+      name: (trimmed || `Preset ${idx + 1}`).slice(0, 40),
+      savedAtMs: Date.now(),
+      mode: getCurrentModeKey(),
+      intensityUs: Math.max(20, Math.min(500, Math.round(intRaw || state.latest.intensityLimitUs || 100))),
+      emdMs: Math.max(10, Math.min(120, Math.round(emdRaw || state.latest.emdMs || 45))),
+      neuroFreqHz: Math.max(5, Math.min(20, Math.round(state.neuroFreqHz || 10))),
+      fesPhaseDeg: ((Math.round(state.fesPhaseDeg || 0) % 360) + 360) % 360,
+      jitterOn: Boolean(state.latest.jitterOn),
+      adaptOn: Boolean(state.latest.adaptOn),
+      nerveUs: {
+        MED: Math.max(20, Math.min(500, Math.round(state.nerveUs.MED || 100))),
+        RAD: Math.max(20, Math.min(500, Math.round(state.nerveUs.RAD || 100))),
+        ULN: Math.max(20, Math.min(500, Math.round(state.nerveUs.ULN || 100)))
+      },
+      hasRevE: Boolean(state.latest.dacPresent || state.latest.adcPresent),
+      targetCurrentMa: Math.max(0.5, Math.min(10.0, Number((state.targetCurrentMa || 8.0).toFixed(1)))),
+      targetHvVolts: Math.max(74, Math.min(80, Math.round(state.targetHvVolts || 80))),
+      openLeadGuard: Boolean(state.openLeadGuard)
+    };
+  }
+
+  function buildPresetRecallCommands(preset, hwCaps) {
+    const caps = hwCaps || { dacPresent: false, adcPresent: false };
+    const mode = ['FES', 'NEURO', 'TPNS2', 'TPNS3', 'TPNS_PHASE'].includes(preset.mode) ? preset.mode : 'FES';
+    const emd = Math.max(10, Math.min(120, Math.round(preset.emdMs || 45)));
+    const freq = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
+    const phase = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
+    const intensity = Math.max(20, Math.min(500, Math.round(preset.intensityUs || 100)));
+    const n = preset.nerveUs || {};
+    const med = Math.max(20, Math.min(500, Math.round(n.MED || intensity)));
+    const rad = Math.max(20, Math.min(500, Math.round(n.RAD || intensity)));
+    const uln = Math.max(20, Math.min(500, Math.round(n.ULN || intensity)));
+
+    // Packet 1 MUST run first: MODE,NEURO/TPNS* resets max_pulse_us on transition in firmware
+    const pkt1 = `MODE,${mode};EMD,${emd};FREQ,${freq};PHASE,${phase}`;
+    // Packet 2: global INT before per-nerve INT_CH overrides
+    const pkt2 = `INT,${intensity};INT_CH,MED,${med};INT_CH,RAD,${rad};INT_CH,ULN,${uln}`;
+    // Packet 3: Jitter/Adapt + optional Rev D/E DAC/ADC commands when hardware supports them
+    const pkt3Parts = [
+      `JITTER,${preset.jitterOn ? 1 : 0}`,
+      `ADAPT,${preset.adaptOn ? 1 : 0}`
+    ];
+    if (preset.hasRevE && caps.dacPresent) {
+      const ma = Math.max(0.5, Math.min(10.0, Number(preset.targetCurrentMa || 8.0))).toFixed(1);
+      const hv = Math.max(74, Math.min(80, Math.round(preset.targetHvVolts || 80)));
+      pkt3Parts.push(`CURR,${ma}`, `HV,${hv}`);
+    }
+    if (preset.hasRevE && caps.adcPresent) {
+      pkt3Parts.push(`OPENLEAD,${preset.openLeadGuard ? 1 : 0}`);
+    }
+    return [pkt1, pkt2, pkt3Parts.join(';'), 'GET'];
+  }
+
+  function savePresetSlot(slotIndex, customName) {
+    const preset = captureCurrentPreset(slotIndex, customName);
+    state.presets[slotIndex] = preset;
+    savePresetsToStorage();
+    const msg = `Saved "${preset.name}" to Slot ${slotIndex + 1}.`;
+    setFeedback(msg);
+    $('presetsFeedback').textContent = msg;
+    logLine('SYS', msg);
+    renderPresets();
+  }
+
+  function clearPresetSlot(slotIndex) {
+    const existing = state.presets[slotIndex];
+    if (!existing) return;
+    if (!confirm(`Clear Slot ${slotIndex + 1} ("${existing.name}")?`)) return;
+    state.presets[slotIndex] = null;
+    savePresetsToStorage();
+    const msg = `Cleared Slot ${slotIndex + 1}.`;
+    setFeedback(msg);
+    $('presetsFeedback').textContent = msg;
+    renderPresets();
+  }
+
+  function recallPreset(slotIndex) {
+    const preset = state.presets[slotIndex];
+    if (!preset) return;
+    if (state.conn !== 'CONNECTED' && !state.demoMode) {
+      setFeedback('Connect to a Tremor-S3 device (or Demo Mode) before recalling a preset.');
+      $('presetsFeedback').textContent = 'Connect to a device (or Demo Mode) to recall.';
+      return;
+    }
+    const caps = { dacPresent: state.latest.dacPresent, adcPresent: state.latest.adcPresent };
+    const packets = buildPresetRecallCommands(preset, caps);
+
+    // Sync local UI state immediately so controls reflect the recalled preset cleanly
+    state.manualMux = 'AUTO';
+    state.tpnsPattern = preset.mode === 'TPNS2' ? 2 : preset.mode === 'TPNS3' ? 3 : preset.mode === 'TPNS_PHASE' ? 4 : 0;
+    state.neuroFreqHz = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
+    state.fesPhaseDeg = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
+    if (preset.nerveUs) {
+      state.nerveUs = {
+        MED: Math.max(20, Math.min(500, Math.round(preset.nerveUs.MED || preset.intensityUs || 100))),
+        RAD: Math.max(20, Math.min(500, Math.round(preset.nerveUs.RAD || preset.intensityUs || 100))),
+        ULN: Math.max(20, Math.min(500, Math.round(preset.nerveUs.ULN || preset.intensityUs || 100)))
+      };
+    }
+    if (preset.hasRevE && caps.dacPresent) {
+      state.targetCurrentMa = Math.max(0.5, Math.min(10.0, Number(preset.targetCurrentMa || 8.0)));
+      state.targetHvVolts = Math.max(74, Math.min(80, Math.round(preset.targetHvVolts || 80)));
+    }
+    if (preset.hasRevE && caps.adcPresent) {
+      state.openLeadGuard = Boolean(preset.openLeadGuard);
+    }
+
+    // Pace packets 90 ms apart so vTelemetryTask (50 ms poll, single 128 B cmdBuf) never drops a packet
+    packets.forEach((pkt, i) => {
+      if (i === 0) sendCommand(pkt);
+      else setTimeout(() => { if (state.conn === 'CONNECTED' || state.demoMode) sendCommand(pkt); }, i * 90);
+    });
+
+    const msg = `Recalled "${preset.name}" (Slot ${slotIndex + 1}) — sending ${packets.length} command packets.`;
+    setFeedback(msg);
+    $('presetsFeedback').textContent = msg;
+    logLine('SYS', msg);
+    renderTuning();
   }
 
   // ---- BLE State & Write Queue ----
@@ -1462,12 +1753,24 @@
         // Standard GET / ACK JSON reply
         if (obj.fw) state.fw = String(obj.fw);
         if (obj.deviceId) state.deviceId = String(obj.deviceId);
+        if (obj.mode === 'NEURO' || obj.mode === 'FES') state.latest.neuromodMode = (obj.mode === 'NEURO');
+        if (obj.intensityUs !== undefined && typeof obj.intensityUs === 'number') state.latest.intensityLimitUs = obj.intensityUs;
+        if (obj.emdMs !== undefined && typeof obj.emdMs === 'number') state.latest.emdMs = obj.emdMs;
+        if (obj.jitter !== undefined) state.latest.jitterOn = Number(obj.jitter) === 1;
+        if (obj.adapt !== undefined) state.latest.adaptOn = Number(obj.adapt) === 1;
+        if (obj.dac !== undefined) state.latest.dacPresent = Number(obj.dac) === 1;
+        if (obj.adc !== undefined) state.latest.adcPresent = Number(obj.adc) === 1;
         if (obj.phaseDeg !== undefined) state.fesPhaseDeg = Number(obj.phaseDeg);
         if (obj.tpnsPat !== undefined) state.tpnsPattern = Number(obj.tpnsPat);
         if (obj.neuroHz !== undefined) state.neuroFreqHz = Number(obj.neuroHz);
         if (obj.currMa !== undefined) state.targetCurrentMa = Number(obj.currMa);
         if (obj.targetHv !== undefined) state.targetHvVolts = Number(obj.targetHv);
         if (obj.openLeadGuard !== undefined) state.openLeadGuard = Number(obj.openLeadGuard) === 1;
+        if (obj.ch !== undefined && obj.us !== undefined) {
+          const names = ['', 'MED', 'RAD', 'ULN'];
+          const nm = names[Number(obj.ch)] || '';
+          if (nm) state.nerveUs[nm] = Number(obj.us);
+        }
         if (obj.err) {
           state.lastError = String(obj.err);
           setFeedback(`Error: ${obj.err}`);
@@ -1767,6 +2070,13 @@
   function handleDemoCommand(cmd) {
     const ds = demoState;
     if (!ds) return;
+    const tokens = String(cmd || '').split(';').map((t) => t.trim()).filter(Boolean);
+    for (const tok of tokens) {
+      execDemoToken(tok, ds);
+    }
+  }
+
+  function execDemoToken(cmd, ds) {
     if (cmd === 'PING') { handleIncomingLine('PONG'); return; }
     if (cmd === 'HELP') {
       handleIncomingLine('CMD: MODE,FES|NEURO|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING');
@@ -1780,10 +2090,12 @@
       handleIncomingLine('{"ok":1,"state":"RUNNING"}');
       return;
     }
+    if (cmd === 'MODE,FES' || cmd === 'MODE,0') { ds.neuromod = false; ds.tpnsPat = 0; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"FES","tpnsPat":0}'); return; }
+    if (cmd === 'MODE,NEURO' || cmd === 'MODE,1') { ds.neuromod = true; ds.tpnsPat = 0; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":0,"intensityUs":40}'); return; }
     if (cmd === 'MODE,TOGGLE') { ds.neuromod = !ds.neuromod; if (!ds.neuromod) ds.tpnsPat = 0; handleIncomingLine(`{"ok":1,"mode":"${ds.neuromod ? 'NEURO' : 'FES'}","tpnsPat":${ds.tpnsPat}}`); return; }
-    if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
-    if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
-    if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
+    if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
+    if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
+    if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
     if (cmd.startsWith('MUX,')) {
       const m = cmd.slice(4);
       if (m === 'AUTO') { state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"state":"MUX AUTO"}'); }
@@ -1801,7 +2113,11 @@
     if (cmd.startsWith('FREQ,')) { ds.neuroHz = Number(cmd.slice(5)); handleIncomingLine(`{"ok":1,"neuroHz":${ds.neuroHz}}`); return; }
     if (cmd.startsWith('PHASE,')) { ds.phaseDeg = Number(cmd.slice(6)); handleIncomingLine(`{"ok":1,"phaseDeg":${ds.phaseDeg}}`); return; }
     if (cmd === 'JITTER,TOGGLE') { ds.jitter = !ds.jitter; handleIncomingLine(`{"ok":1,"jitter":${ds.jitter ? 1 : 0}}`); return; }
+    if (cmd === 'JITTER,1' || cmd === 'JITTER,ON') { ds.jitter = true; handleIncomingLine('{"ok":1,"jitter":1}'); return; }
+    if (cmd === 'JITTER,0' || cmd === 'JITTER,OFF') { ds.jitter = false; handleIncomingLine('{"ok":1,"jitter":0}'); return; }
     if (cmd === 'ADAPT,TOGGLE') { ds.adapt = !ds.adapt; handleIncomingLine(`{"ok":1,"adapt":${ds.adapt ? 1 : 0}}`); return; }
+    if (cmd === 'ADAPT,1' || cmd === 'ADAPT,ON') { ds.adapt = true; handleIncomingLine('{"ok":1,"adapt":1}'); return; }
+    if (cmd === 'ADAPT,0' || cmd === 'ADAPT,OFF') { ds.adapt = false; handleIncomingLine('{"ok":1,"adapt":0}'); return; }
     if (cmd === 'CAL') {
       setFeedback('Running 10s FFT calibration (simulated)…');
       setTimeout(() => { if (state.demoMode) handleIncomingLine('{"event":"CAL_DONE","deviceId":"DEMO","peakHz":5.75,"bandPwr":0.94,"neuroHz":6}'); }, 900);
@@ -1819,6 +2135,8 @@
     if (cmd.startsWith('CURR,')) { ds.currMa = Number(cmd.slice(5)); handleIncomingLine(`{"ok":1,"currMa":${ds.currMa.toFixed(1)},"dac":1}`); return; }
     if (cmd.startsWith('HV,')) { ds.targetHv = Number(cmd.slice(3)); handleIncomingLine(`{"ok":1,"targetHv":${ds.targetHv.toFixed(1)},"dac":1}`); return; }
     if (cmd === 'OPENLEAD,TOGGLE') { ds.openLeadGuard = !ds.openLeadGuard; handleIncomingLine(`{"ok":1,"openLeadGuard":${ds.openLeadGuard ? 1 : 0}}`); return; }
+    if (cmd === 'OPENLEAD,1' || cmd === 'OPENLEAD,ON') { ds.openLeadGuard = true; handleIncomingLine('{"ok":1,"openLeadGuard":1}'); return; }
+    if (cmd === 'OPENLEAD,0' || cmd === 'OPENLEAD,OFF') { ds.openLeadGuard = false; handleIncomingLine('{"ok":1,"openLeadGuard":0}'); return; }
     if (cmd === 'GET') {
       handleIncomingLine(JSON.stringify({
         fw: 'V8.6.0-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
@@ -1915,8 +2233,122 @@
     renderTuning();
     renderOta();
     renderTrends();
+    renderPresets();
     renderRecordings();
     renderAlerts();
+  }
+
+  function makeChip(text, cls) {
+    const span = document.createElement('span');
+    span.className = cls ? `chip ${cls}` : 'chip';
+    span.textContent = text;
+    return span;
+  }
+
+  function buildPresetChips(container, preset) {
+    container.innerHTML = '';
+    container.appendChild(makeChip(formatModeLabel(preset.mode), 'mode'));
+    container.appendChild(makeChip(`${preset.intensityUs} µs`, 'accent'));
+    if (preset.mode === 'FES' || preset.mode === 'TPNS_PHASE') {
+      container.appendChild(makeChip(`EMD ${preset.emdMs} ms`));
+      container.appendChild(makeChip(`Phase ${preset.fesPhaseDeg}°`));
+    } else {
+      container.appendChild(makeChip(`${preset.neuroFreqHz} Hz`, 'amber'));
+    }
+    const n = preset.nerveUs || {};
+    if (n.MED !== undefined && n.RAD !== undefined && n.ULN !== undefined) {
+      container.appendChild(makeChip(`M/R/U: ${n.MED}/${n.RAD}/${n.ULN} µs`));
+    }
+    container.appendChild(makeChip(`Jitter: ${preset.jitterOn ? 'ON' : 'OFF'}`));
+    container.appendChild(makeChip(`Adapt: ${preset.adaptOn ? 'ON' : 'OFF'}`));
+    if (preset.hasRevE) {
+      container.appendChild(makeChip(`${Number(preset.targetCurrentMa).toFixed(1)} mA`, 'accent'));
+      container.appendChild(makeChip(`${preset.targetHvVolts} V`, 'amber'));
+      container.appendChild(makeChip(`Guard: ${preset.openLeadGuard ? 'ON' : 'OFF'}`));
+    }
+  }
+
+  function renderPresets() {
+    const filledCount = state.presets.filter(Boolean).length;
+    $('presetsCount').textContent = String(filledCount);
+    const connected = state.conn === 'CONNECTED';
+
+    // Update current active settings preview
+    buildPresetChips($('currentPresetChips'), captureCurrentPreset(0, 'Current'));
+
+    const grid = $('presetsGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < MAX_PRESETS; i++) {
+      const p = state.presets[i];
+      const card = document.createElement('div');
+      card.className = p ? 'preset-card filled' : 'preset-card';
+
+      const top = document.createElement('div');
+      top.className = 'preset-top';
+      const slotTag = document.createElement('span');
+      slotTag.className = p ? 'preset-slot' : 'preset-slot empty';
+      slotTag.textContent = `Slot ${i + 1}`;
+      const ts = document.createElement('span');
+      ts.className = 'muted';
+      ts.textContent = p && p.savedAtMs
+        ? new Date(p.savedAtMs).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : 'Empty';
+      top.append(slotTag, ts);
+      card.appendChild(top);
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'preset-name-input';
+      nameInput.maxLength = 40;
+      nameInput.placeholder = `Name for Preset ${i + 1} (e.g. Morning FES)`;
+      nameInput.value = p ? p.name : '';
+      nameInput.onchange = () => {
+        if (state.presets[i]) {
+          state.presets[i].name = (nameInput.value.trim() || `Preset ${i + 1}`).slice(0, 40);
+          savePresetsToStorage();
+        }
+      };
+      card.appendChild(nameInput);
+
+      if (p) {
+        const chips = document.createElement('div');
+        chips.className = 'preset-chips';
+        buildPresetChips(chips, p);
+        card.appendChild(chips);
+      } else {
+        const emptyNote = document.createElement('div');
+        emptyNote.className = 'muted';
+        emptyNote.textContent = 'No settings saved in this slot yet. Adjust controls on Dashboard, then click Save Current.';
+        card.appendChild(emptyNote);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'preset-actions';
+
+      const recallBtn = document.createElement('button');
+      recallBtn.className = p ? 'btn-teal btn-sm' : 'btn-muted btn-sm';
+      recallBtn.textContent = 'Recall';
+      recallBtn.disabled = !p || !connected;
+      recallBtn.onclick = () => recallPreset(i);
+      actions.appendChild(recallBtn);
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = p ? 'btn-outline btn-sm' : 'btn-primary btn-sm';
+      saveBtn.textContent = p ? 'Overwrite' : 'Save Current';
+      saveBtn.onclick = () => savePresetSlot(i, nameInput.value);
+      actions.appendChild(saveBtn);
+
+      if (p) {
+        const clrBtn = document.createElement('button');
+        clrBtn.className = 'btn-outline btn-sm btn-clear-slot';
+        clrBtn.textContent = 'Clear';
+        clrBtn.onclick = () => clearPresetSlot(i);
+        actions.appendChild(clrBtn);
+      }
+
+      card.appendChild(actions);
+      grid.appendChild(card);
+    }
   }
 
   function renderAlerts() {
@@ -2294,14 +2726,50 @@
   $('syncBtn').onclick = () => sendCommand('GET');
   $('demoBtn').onclick = () => state.demoMode ? stopDemo() : startDemo();
 
-  $('tabDashBtn').onclick = () => {
-    $('tabDashBtn').classList.add('active'); $('tabRecBtn').classList.remove('active');
-    $('tabDash').classList.remove('hidden'); $('tabRec').classList.add('hidden');
-    drawLiveCanvas(); drawTrendCanvas();
+  function selectTab(which) {
+    $('tabDashBtn').classList.toggle('active', which === 'dash');
+    $('tabPresetsBtn').classList.toggle('active', which === 'presets');
+    $('tabRecBtn').classList.toggle('active', which === 'rec');
+    $('tabDashBtn').setAttribute('aria-selected', which === 'dash' ? 'true' : 'false');
+    $('tabPresetsBtn').setAttribute('aria-selected', which === 'presets' ? 'true' : 'false');
+    $('tabRecBtn').setAttribute('aria-selected', which === 'rec' ? 'true' : 'false');
+    $('tabDash').classList.toggle('hidden', which !== 'dash');
+    $('tabPresets').classList.toggle('hidden', which !== 'presets');
+    $('tabRec').classList.toggle('hidden', which !== 'rec');
+    if (which === 'dash') { drawLiveCanvas(); drawTrendCanvas(); }
+    if (which === 'presets') { renderPresets(); }
+  }
+
+  $('tabDashBtn').onclick = () => selectTab('dash');
+  $('tabPresetsBtn').onclick = () => selectTab('presets');
+  $('tabRecBtn').onclick = () => selectTab('rec');
+
+  // Presets Export / Import
+  $('exportPresetsBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(state.presets, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, `tremor_presets_${makeStamp()}.json`);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  $('tabRecBtn').onclick = () => {
-    $('tabRecBtn').classList.add('active'); $('tabDashBtn').classList.remove('active');
-    $('tabRec').classList.remove('hidden'); $('tabDash').classList.add('hidden');
+  $('importPresetsBtn').onclick = () => $('importPresetsInput').click();
+  $('importPresetsInput').onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed)) throw new Error('Expected a 5-slot JSON array.');
+      for (let i = 0; i < MAX_PRESETS; i++) {
+        const p = parsed[i];
+        state.presets[i] = (p && typeof p === 'object' && p.mode) ? p : null;
+      }
+      savePresetsToStorage();
+      renderPresets();
+      $('presetsFeedback').textContent = `Imported ${state.presets.filter(Boolean).length} preset(s) from ${file.name}.`;
+      setFeedback($('presetsFeedback').textContent);
+    } catch (err) {
+      $('presetsFeedback').textContent = `Import failed: ${err.message || err}`;
+    }
   };
 
   $('recordBtn').onclick = () => state.isRecording ? stopRecording() : startRecording();
@@ -2441,7 +2909,11 @@
   });
 
   // Expose pure parser helpers for optional automated tests
-  window.__tremorHelpers = { CSV_HEADER, parseCsvLine, toCsvRow, extractDeviceIdFromName, formatMMSS, tremorLevelFromPower };
+  window.__tremorHelpers = {
+    CSV_HEADER, PRESETS_STORAGE_KEY, parseCsvLine, toCsvRow,
+    extractDeviceIdFromName, formatMMSS, tremorLevelFromPower,
+    captureCurrentPreset, buildPresetRecallCommands
+  };
 
   // Initial paint
   renderAll();
