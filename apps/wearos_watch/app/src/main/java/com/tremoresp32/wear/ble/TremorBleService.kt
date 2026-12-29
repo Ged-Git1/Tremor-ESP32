@@ -96,6 +96,7 @@ class TremorBleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        TremorRepository.initStorage(this)
         val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         bluetoothAdapter = manager.adapter
         createNotificationChannel()

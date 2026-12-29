@@ -52,6 +52,7 @@ import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
@@ -63,6 +64,7 @@ import com.tremoresp32.wear.ble.DeviceBannerState
 import com.tremoresp32.wear.ble.TelemetrySample
 import com.tremoresp32.wear.ble.TremorRepository
 import com.tremoresp32.wear.ble.TremorUiState
+import com.tremoresp32.wear.data.PresetStore
 import kotlin.math.abs
 
 private val ColorActive = Color(0xFF22C55E)
@@ -72,7 +74,9 @@ private val ColorSuspended = Color(0xFFFB923C)
 private val ColorFault = Color(0xFFEF4444)
 private val ColorOffline = Color(0xFF64748B)
 private val ColorCardBg = Color(0xFF1E293B)
-private val ColorStimBar = Color(0x88F59E0B)
+private val ColorStimMed = Color(0x8CF59E0B)
+private val ColorStimRad = Color(0x94EC4899)
+private val ColorStimUln = Color(0x8C22C55E)
 private val ColorWaveform = Color(0xFF38BDF8)
 
 @Composable
@@ -81,7 +85,7 @@ fun TremorWearApp(
     onDisconnectClick: () -> Unit
 ) {
     val state by TremorRepository.uiState.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(pageCount = { 4 })
 
     MaterialTheme {
         Box(
@@ -101,10 +105,11 @@ fun TremorWearApp(
                     )
                     1 -> GraphScreen(state = state)
                     2 -> TuningScreen(state = state)
+                    3 -> PresetsScreen(state = state)
                 }
             }
 
-            // Minimal bottom page indicator dots (Controls | Graph | Tuning)
+            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -112,7 +117,7 @@ fun TremorWearApp(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(3) { idx ->
+                repeat(4) { idx ->
                     val selected = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
@@ -503,16 +508,27 @@ private fun GraphScreen(state: TremorUiState) {
                 }
             }
 
-            // Live scrolling waveform (tremorAcc + stimulation pulse overlay)
+            // Live scrolling waveform (tremorAcc + mux-color-coded stimulation bars)
             TremorWaveformCanvas(
                 samples = history,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 6.dp)
+                    .padding(top = 6.dp, bottom = 3.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF0F172A))
             )
+
+            // Compact mux color legend
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 3.dp)
+            ) {
+                WearLegendDot(Color(0xFFF59E0B), "MED")
+                WearLegendDot(Color(0xFFEC4899), "RAD")
+                WearLegendDot(Color(0xFF22C55E), "ULN")
+            }
 
             // Bottom live metrics
             Row(
@@ -589,12 +605,17 @@ private fun TremorWaveformCanvas(
             val norm = (s.tremorAcc / maxAbs).coerceIn(-1f, 1f)
             val y = midY - norm * (h * 0.44f)
 
-            // Stimulation overlay bar (height proportional to activePulseWidthUs / 500 us)
+            // Stimulation overlay bar (color-coded by active mux channel)
             if (s.triggering && s.activePulseWidthUs > 0) {
                 val barFrac = (s.activePulseWidthUs / 500f).coerceIn(0.15f, 1f)
                 val barH = h * barFrac
+                val barColor = when (s.muxCh) {
+                    2 -> ColorStimRad
+                    3 -> ColorStimUln
+                    else -> ColorStimMed
+                }
                 drawLine(
-                    color = ColorStimBar,
+                    color = barColor,
                     start = Offset(x, h),
                     end = Offset(x, h - barH),
                     strokeWidth = maxOf(2f, stepX)
@@ -766,6 +787,123 @@ private fun TuningScreen(state: TremorUiState) {
                         null
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WearLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color)
+        )
+        Text(text = label, color = Color(0xFF94A3B8), fontSize = 8.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun PresetsScreen(state: TremorUiState) {
+    val listState = rememberScalingLazyListState()
+    val connected = state.connectionState == ConnectionState.CONNECTED
+
+    Scaffold(
+        timeText = { TimeText() },
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = 26.dp, bottom = 24.dp, start = 10.dp, end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Text(
+                    text = "PRESETS (${state.presets.count { it != null }}/5)",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            items(PresetStore.SLOT_COUNT) { slotIndex ->
+                val preset = state.presets.getOrNull(slotIndex)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ColorCardBg)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { TremorRepository.recallPreset(slotIndex) },
+                        enabled = preset != null && connected,
+                        colors = ChipDefaults.primaryChipColors(
+                            backgroundColor = if (preset != null) Color(0xFF0D9488) else Color(0xFF334155),
+                            contentColor = Color.White
+                        ),
+                        label = {
+                            Text(
+                                text = if (preset != null) {
+                                    "S${slotIndex + 1} • ${preset.modeLabel()} ${preset.intensityUs}µs"
+                                } else {
+                                    "Slot ${slotIndex + 1} • Empty"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        secondaryLabel = if (preset != null) {
+                            {
+                                Text(
+                                    text = preset.shortSummary(),
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                    ) {
+                        CompactChip(
+                            onClick = { TremorRepository.savePreset(slotIndex) },
+                            colors = ChipDefaults.secondaryChipColors(
+                                backgroundColor = Color(0xFF0F172A),
+                                contentColor = ColorStandby
+                            ),
+                            label = {
+                                Text(
+                                    text = if (preset == null) "Save" else "Overwrite",
+                                    fontSize = 10.sp
+                                )
+                            }
+                        )
+                        if (preset != null) {
+                            CompactChip(
+                                onClick = { TremorRepository.clearPreset(slotIndex) },
+                                colors = ChipDefaults.secondaryChipColors(
+                                    backgroundColor = Color(0xFF0F172A),
+                                    contentColor = Color(0xFF94A3B8)
+                                ),
+                                label = { Text("Clear", fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }

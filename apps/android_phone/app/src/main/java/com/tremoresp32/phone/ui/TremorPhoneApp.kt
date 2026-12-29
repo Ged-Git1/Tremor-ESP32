@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +55,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -88,7 +93,9 @@ import com.tremoresp32.phone.ble.SavedRecording
 import com.tremoresp32.phone.ble.TelemetrySample
 import com.tremoresp32.phone.ble.TremorRepository
 import com.tremoresp32.phone.ble.TremorUiState
+import com.tremoresp32.phone.data.PresetStore
 import com.tremoresp32.phone.data.SessionSummaryEntry
+import com.tremoresp32.phone.data.TremorPreset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,7 +111,9 @@ private val ColorPaused = Color(0xFFF59E0B)
 private val ColorSuspended = Color(0xFFFB923C)
 private val ColorFault = Color(0xFFEF4444)
 private val ColorOffline = Color(0xFF64748B)
-private val ColorStimBar = Color(0x88F59E0B)
+private val ColorStimMed = Color(0x8CF59E0B)
+private val ColorStimRad = Color(0x94EC4899)
+private val ColorStimUln = Color(0x8C22C55E)
 private val ColorWaveform = Color(0xFF38BDF8)
 
 private val TremorColorScheme = darkColorScheme(
@@ -203,25 +212,37 @@ fun TremorPhoneApp(
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Default.Tune, contentDescription = "Presets") },
+                        label = {
+                            val filled = state.presets.count { it != null }
+                            Text("Presets ($filled/5)")
+                        }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
                         icon = { Icon(Icons.Default.Folder, contentDescription = "Recordings") },
                         label = {
                             Text(
-                                if (state.isRecording) "Recording •" else "Recordings (${state.savedRecordings.size})"
+                                if (state.isRecording) "Recording •" else "Logs (${state.savedRecordings.size})"
                             )
                         }
                     )
                 }
             }
         ) { innerPadding ->
-            if (selectedTab == 0) {
-                DashboardTab(
+            when (selectedTab) {
+                0 -> DashboardTab(
                     state = state,
                     modifier = Modifier.padding(innerPadding),
                     onStartRecording = onStartRecording,
                     onStopRecording = onStopRecording
                 )
-            } else {
-                RecordingsTab(
+                1 -> PresetsTab(
+                    state = state,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                else -> RecordingsTab(
                     state = state,
                     modifier = Modifier.padding(innerPadding),
                     onStartRecording = onStartRecording,
@@ -382,7 +403,10 @@ private fun DashboardTab(
                     enabled = connected,
                     latest = latest,
                     fesPhaseDeg = state.fesPhaseDeg,
-                    tpnsPattern = state.tpnsPattern
+                    tpnsPattern = state.tpnsPattern,
+                    medMaxUs = state.medMaxUs,
+                    radMaxUs = state.radMaxUs,
+                    ulnMaxUs = state.ulnMaxUs
                 )
             }
         }
@@ -429,11 +453,14 @@ private fun TpnsAdaptiveCard(
     enabled: Boolean,
     latest: TelemetrySample,
     fesPhaseDeg: Int,
-    tpnsPattern: Int
+    tpnsPattern: Int,
+    medMaxUs: Int,
+    radMaxUs: Int,
+    ulnMaxUs: Int
 ) {
-    var medUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
-    var radUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
-    var ulnUs by remember { mutableStateOf(latest.intensityLimitUs.toFloat().coerceIn(20f, 500f)) }
+    var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 500f)) }
+    var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 500f)) }
+    var ulnUs by remember(ulnMaxUs) { mutableStateOf(ulnMaxUs.toFloat().coerceIn(20f, 500f)) }
     var localPhaseDeg by remember(fesPhaseDeg) { mutableStateOf(fesPhaseDeg.coerceIn(0, 359)) }
 
     Card(
@@ -583,6 +610,7 @@ private fun TpnsAdaptiveCard(
                 enabled = enabled,
                 onNewValue = { v ->
                     medUs = v.toFloat()
+                    TremorRepository.updateNerveMaxUs("MED", v)
                     TremorRepository.sendCommand("INT_CH,MED,$v")
                 }
             )
@@ -595,6 +623,7 @@ private fun TpnsAdaptiveCard(
                 enabled = enabled,
                 onNewValue = { v ->
                     radUs = v.toFloat()
+                    TremorRepository.updateNerveMaxUs("RAD", v)
                     TremorRepository.sendCommand("INT_CH,RAD,$v")
                 }
             )
@@ -607,6 +636,7 @@ private fun TpnsAdaptiveCard(
                 enabled = enabled,
                 onNewValue = { v ->
                     ulnUs = v.toFloat()
+                    TremorRepository.updateNerveMaxUs("ULN", v)
                     TremorRepository.sendCommand("INT_CH,ULN,$v")
                 }
             )
@@ -1181,7 +1211,15 @@ private fun LiveGraphCard(state: TremorUiState) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Live Diagnostics (20 Hz)", fontWeight = FontWeight.SemiBold, color = Color(0xFF94A3B8), fontSize = 12.sp)
-                Text("Cyan: Tremor m/s²  •  Amber: Stim µs", color = Color(0xFF64748B), fontSize = 11.sp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LegendDot(ColorWaveform, "Tremor", isCircle = true)
+                    LegendDot(Color(0xFFF59E0B), "MED")
+                    LegendDot(Color(0xFFEC4899), "RAD")
+                    LegendDot(Color(0xFF22C55E), "ULN")
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -1215,6 +1253,229 @@ private fun LiveGraphCard(state: TremorUiState) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String, isCircle: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(if (isCircle) CircleShape else RoundedCornerShape(2.dp))
+                .background(color)
+        )
+        Text(label, color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetsTab(
+    state: TremorUiState,
+    modifier: Modifier = Modifier
+) {
+    val connected = state.connectionState == ConnectionState.CONNECTED
+    val currentPreview = remember(state.latest, state.tpnsPattern, state.neuroFreqHz, state.fesPhaseDeg, state.medMaxUs, state.radMaxUs, state.ulnMaxUs, state.targetCurrentMa, state.targetHvVolts, state.openLeadGuard) {
+        TremorRepository.captureCurrentPreset(0, "Current")
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Custom Presets (Up to 5)",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        "Current active settings (saved by \"Save Current\"):",
+                        color = Color(0xFF64748B),
+                        fontSize = 11.sp
+                    )
+                    PresetChipGroup(currentPreview)
+                }
+            }
+        }
+
+        items(PresetStore.SLOT_COUNT) { slotIndex ->
+            val preset = state.presets.getOrNull(slotIndex)
+            var nameDraft by remember(slotIndex, preset?.savedAtMs) {
+                mutableStateOf(preset?.name ?: "")
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "SLOT ${slotIndex + 1}",
+                            color = if (preset != null) Color(0xFF2DD4BF) else Color(0xFF64748B),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (preset != null) {
+                                SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(preset.savedAtMs))
+                            } else {
+                                "Empty"
+                            },
+                            color = Color(0xFF64748B),
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { raw ->
+                            val trimmed = raw.take(40)
+                            nameDraft = trimmed
+                            if (preset != null && trimmed.isNotBlank()) {
+                                TremorRepository.renamePreset(slotIndex, trimmed)
+                            }
+                        },
+                        placeholder = { Text("Name (e.g. Morning FES)", fontSize = 13.sp, color = Color(0xFF64748B)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF2DD4BF),
+                            unfocusedBorderColor = Color(0xFF334155),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+
+                    if (preset != null) {
+                        PresetChipGroup(preset)
+                    } else {
+                        Text(
+                            "No settings saved in this slot yet. Tune controls on Dashboard, then tap Save Current.",
+                            color = Color(0xFF64748B),
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { TremorRepository.recallPreset(slotIndex) },
+                            enabled = preset != null && connected,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0D9488),
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text("Recall", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        FilledTonalButton(
+                            onClick = { TremorRepository.savePreset(slotIndex, nameDraft) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (preset == null) ColorStandby else Color(0xFF1E293B),
+                                contentColor = if (preset == null) Color.Black else Color.White
+                            ),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text(if (preset == null) "Save Current" else "Overwrite", fontSize = 12.sp)
+                        }
+
+                        if (preset != null) {
+                            OutlinedButton(
+                                onClick = { TremorRepository.clearPreset(slotIndex) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("Clear", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        state.lastMessage?.let { msg ->
+            item {
+                Text(
+                    text = msg,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetChipGroup(preset: TremorPreset) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        PresetChip(preset.modeLabel(), Color(0xFF134E4A), Color(0xFF99F6E4))
+        PresetChip("${preset.intensityUs} µs", Color(0xFF0C4A6E), Color(0xFFBAE6FD))
+        if (preset.mode == "FES" || preset.mode == "TPNS_PHASE") {
+            PresetChip("EMD ${preset.emdMs} ms")
+            PresetChip("Phase ${preset.fesPhaseDeg}°")
+        } else {
+            PresetChip("${preset.neuroFreqHz} Hz", Color(0xFF451A03), Color(0xFFFDE68A))
+        }
+        PresetChip("M/R/U: ${preset.medUs}/${preset.radUs}/${preset.ulnUs}")
+        PresetChip("Jitter: ${if (preset.jitterOn) "ON" else "OFF"}")
+        PresetChip("Adapt: ${if (preset.adaptOn) "ON" else "OFF"}")
+        if (preset.hasRevE) {
+            PresetChip("${"%.1f".format(preset.targetCurrentMa)} mA", Color(0xFF0C4A6E), Color(0xFFBAE6FD))
+            PresetChip("${preset.targetHvVolts} V", Color(0xFF451A03), Color(0xFFFDE68A))
+            PresetChip("Guard: ${if (preset.openLeadGuard) "ON" else "OFF"}")
+        }
+    }
+}
+
+@Composable
+private fun PresetChip(
+    text: String,
+    bg: Color = Color(0xFF0F172A),
+    fg: Color = Color(0xFFCBD5E1)
+) {
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(
+            text = text,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -1259,8 +1520,13 @@ private fun TremorPhoneWaveformCanvas(
             if (s.triggering && s.activePulseWidthUs > 0) {
                 val barFrac = (s.activePulseWidthUs / 500f).coerceIn(0.12f, 1f)
                 val barH = h * barFrac
+                val barColor = when (s.muxCh) {
+                    2 -> ColorStimRad
+                    3 -> ColorStimUln
+                    else -> ColorStimMed
+                }
                 drawLine(
-                    color = ColorStimBar,
+                    color = barColor,
                     start = Offset(x, h),
                     end = Offset(x, h - barH),
                     strokeWidth = maxOf(2.5f, stepX)

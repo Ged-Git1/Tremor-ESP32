@@ -1,6 +1,8 @@
 package com.tremoresp32.phone.ble
 
+import com.tremoresp32.phone.data.PresetStore
 import com.tremoresp32.phone.data.SessionSummaryEntry
+import com.tremoresp32.phone.data.TremorPreset
 import org.json.JSONObject
 import java.util.Locale
 
@@ -127,9 +129,14 @@ data class TremorUiState(
     val firmwareVersion: String = "",
     val fesPhaseDeg: Int = 270,
     val tpnsPattern: Int = 0,
+    val neuroFreqHz: Int = 10,
+    val medMaxUs: Int = 100,
+    val radMaxUs: Int = 100,
+    val ulnMaxUs: Int = 100,
     val targetCurrentMa: Float = 8.0f,
     val targetHvVolts: Float = 80.0f,
     val openLeadGuard: Boolean = true,
+    val presets: List<TremorPreset?> = List(PresetStore.SLOT_COUNT) { null },
     val sessionHistory: List<SessionSummaryEntry> = emptyList(),
     val showComfortPrompt: Boolean = false,
     val latest: TelemetrySample = TelemetrySample(),
@@ -163,6 +170,15 @@ data class JsonReply(
     val mode: String? = null,
     val phaseDeg: Int? = null,
     val tpnsPat: Int? = null,
+    val neuroHz: Int? = null,
+    val intensityUs: Int? = null,
+    val emdMs: Int? = null,
+    val jitter: Boolean? = null,
+    val adapt: Boolean? = null,
+    val dac: Boolean? = null,
+    val adc: Boolean? = null,
+    val ch: Int? = null,
+    val us: Int? = null,
     val currMa: Float? = null,
     val targetHv: Float? = null,
     val openLeadGuard: Boolean? = null,
@@ -225,6 +241,15 @@ object TremorTelemetryParser {
                 mode = obj.optString("mode", "").ifEmpty { null },
                 phaseDeg = if (obj.has("phaseDeg")) obj.optInt("phaseDeg") else null,
                 tpnsPat = if (obj.has("tpnsPat")) obj.optInt("tpnsPat") else null,
+                neuroHz = if (obj.has("neuroHz")) obj.optInt("neuroHz") else null,
+                intensityUs = if (obj.has("intensityUs") && obj.opt("intensityUs") is Number) obj.optInt("intensityUs") else null,
+                emdMs = if (obj.has("emdMs") && obj.opt("emdMs") is Number) obj.optDouble("emdMs").toInt() else null,
+                jitter = if (obj.has("jitter")) obj.optInt("jitter") == 1 else null,
+                adapt = if (obj.has("adapt")) obj.optInt("adapt") == 1 else null,
+                dac = if (obj.has("dac")) obj.optInt("dac") == 1 else null,
+                adc = if (obj.has("adc")) obj.optInt("adc") == 1 else null,
+                ch = if (obj.has("ch")) obj.optInt("ch") else null,
+                us = if (obj.has("us")) obj.optInt("us") else null,
                 currMa = if (obj.has("currMa")) obj.optDouble("currMa").toFloat() else null,
                 targetHv = if (obj.has("targetHv")) obj.optDouble("targetHv").toFloat() else null,
                 openLeadGuard = if (obj.has("openLeadGuard")) obj.optInt("openLeadGuard") == 1 else null,

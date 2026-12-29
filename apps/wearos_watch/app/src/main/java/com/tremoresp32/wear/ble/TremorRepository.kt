@@ -1,9 +1,14 @@
 package com.tremoresp32.wear.ble
 
+import android.content.Context
+import com.tremoresp32.wear.data.PresetStore
+import com.tremoresp32.wear.data.TremorPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared in-process repository bridging [TremorBleService] (background foreground service)
@@ -17,6 +22,109 @@ object TremorRepository {
 
     @Volatile
     private var commandSender: ((String) -> Boolean)? = null
+
+    @Volatile
+    private var presetStore: PresetStore? = null
+
+    private val recallExecutor = Executors.newSingleThreadScheduledExecutor()
+
+    fun initStorage(context: Context) {
+        if (presetStore == null) {
+            presetStore = PresetStore(context.applicationContext)
+        }
+        _uiState.update {
+            it.copy(presets = presetStore?.loadAll() ?: List(PresetStore.SLOT_COUNT) { null })
+        }
+    }
+
+    fun savePreset(slotIndex: Int) {
+        val cur = _uiState.value
+        val l = cur.latest
+        val modeKey = when {
+            !l.neuromodMode -> "FES"
+            cur.tpnsPattern == 2 -> "TPNS2"
+            cur.tpnsPattern == 3 -> "TPNS3"
+            cur.tpnsPattern == 4 -> "TPNS_PHASE"
+            else -> "NEURO"
+        }
+        val preset = TremorPreset(
+            name = "Preset ${slotIndex + 1}",
+            savedAtMs = System.currentTimeMillis(),
+            mode = modeKey,
+            intensityUs = l.intensityLimitUs.coerceIn(20, 500),
+            emdMs = l.emdMs.coerceIn(10, 120),
+            neuroFreqHz = cur.neuroFreqHz.coerceIn(5, 20),
+            fesPhaseDeg = ((cur.fesPhaseDeg % 360) + 360) % 360,
+            jitterOn = l.jitterOn,
+            adaptOn = l.adaptOn,
+            medUs = cur.medMaxUs.coerceIn(20, 500),
+            radUs = cur.radMaxUs.coerceIn(20, 500),
+            ulnUs = cur.ulnMaxUs.coerceIn(20, 500),
+            hasRevE = l.dacPresent || l.adcPresent,
+            targetCurrentMa = cur.targetCurrentMa.coerceIn(0.5f, 10.0f),
+            targetHvVolts = cur.targetHvVolts.toInt().coerceIn(74, 80),
+            openLeadGuard = cur.openLeadGuard
+        )
+        val updated = presetStore?.saveSlot(slotIndex, preset)
+            ?: cur.presets.toMutableList().apply { this[slotIndex] = preset }
+        _uiState.update {
+            it.copy(presets = updated, lastMessage = "Saved Slot ${slotIndex + 1}")
+        }
+    }
+
+    fun clearPreset(slotIndex: Int) {
+        val updated = presetStore?.clearSlot(slotIndex)
+            ?: _uiState.value.presets.toMutableList().apply { this[slotIndex] = null }
+        _uiState.update {
+            it.copy(presets = updated, lastMessage = "Cleared Slot ${slotIndex + 1}")
+        }
+    }
+
+    fun recallPreset(slotIndex: Int): Boolean {
+        val cur = _uiState.value
+        val preset = cur.presets.getOrNull(slotIndex) ?: return false
+        if (cur.connectionState != ConnectionState.CONNECTED) {
+            setMessage("Not connected")
+            return false
+        }
+        val packets = preset.buildRecallPackets(
+            dacPresent = cur.latest.dacPresent,
+            adcPresent = cur.latest.adcPresent
+        )
+        _uiState.update { s ->
+            val nextPat = when (preset.mode) {
+                "TPNS2" -> 2
+                "TPNS3" -> 3
+                "TPNS_PHASE" -> 4
+                else -> 0
+            }
+            s.copy(
+                tpnsPattern = nextPat,
+                neuroFreqHz = preset.neuroFreqHz,
+                fesPhaseDeg = preset.fesPhaseDeg,
+                medMaxUs = preset.medUs,
+                radMaxUs = preset.radUs,
+                ulnMaxUs = preset.ulnUs,
+                targetCurrentMa = if (preset.hasRevE && s.latest.dacPresent) preset.targetCurrentMa else s.targetCurrentMa,
+                targetHvVolts = if (preset.hasRevE && s.latest.dacPresent) preset.targetHvVolts.toFloat() else s.targetHvVolts,
+                openLeadGuard = if (preset.hasRevE && s.latest.adcPresent) preset.openLeadGuard else s.openLeadGuard,
+                lastMessage = "Recalled Slot ${slotIndex + 1}"
+            )
+        }
+        packets.forEachIndexed { idx, pkt ->
+            val delayMs = idx * 90L
+            if (delayMs == 0L) {
+                sendCommand(pkt)
+            } else {
+                recallExecutor.schedule({
+                    if (_uiState.value.connectionState == ConnectionState.CONNECTED) {
+                        sendCommand(pkt)
+                    }
+                }, delayMs, TimeUnit.MILLISECONDS)
+            }
+        }
+        return true
+    }
 
     fun registerCommandSender(sender: ((String) -> Boolean)?) {
         commandSender = sender
@@ -68,9 +176,32 @@ object TremorRepository {
                 val reply = TremorTelemetryParser.parseJsonReply(line)
                 if (reply != null) {
                     _uiState.update { current ->
+                        val nextLatest = current.latest.copy(
+                            neuromodMode = when (reply.mode) {
+                                "NEURO" -> true
+                                "FES" -> false
+                                else -> current.latest.neuromodMode
+                            },
+                            intensityLimitUs = reply.intensityUs ?: current.latest.intensityLimitUs,
+                            emdMs = reply.emdMs ?: current.latest.emdMs,
+                            jitterOn = reply.jitter ?: current.latest.jitterOn,
+                            adaptOn = reply.adapt ?: current.latest.adaptOn,
+                            dacPresent = reply.dac ?: current.latest.dacPresent,
+                            adcPresent = reply.adc ?: current.latest.adcPresent
+                        )
                         current.copy(
                             firmwareVersion = reply.fw ?: current.firmwareVersion,
                             deviceId = reply.deviceId ?: current.deviceId,
+                            fesPhaseDeg = reply.phaseDeg ?: current.fesPhaseDeg,
+                            tpnsPattern = reply.tpnsPat ?: current.tpnsPattern,
+                            neuroFreqHz = reply.neuroHz ?: current.neuroFreqHz,
+                            medMaxUs = if (reply.ch == 1 && reply.us != null) reply.us else current.medMaxUs,
+                            radMaxUs = if (reply.ch == 2 && reply.us != null) reply.us else current.radMaxUs,
+                            ulnMaxUs = if (reply.ch == 3 && reply.us != null) reply.us else current.ulnMaxUs,
+                            targetCurrentMa = reply.currMa ?: current.targetCurrentMa,
+                            targetHvVolts = reply.targetHv ?: current.targetHvVolts,
+                            openLeadGuard = reply.openLeadGuard ?: current.openLeadGuard,
+                            latest = nextLatest,
                             lastMessage = when {
                                 reply.error != null -> "Error: ${reply.error}"
                                 reply.state != null -> "State: ${reply.state}"

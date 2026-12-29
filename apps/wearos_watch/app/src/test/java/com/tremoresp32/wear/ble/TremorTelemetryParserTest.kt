@@ -102,4 +102,17 @@ class TremorTelemetryParserTest {
         assertTrue(sample.jitterOn)
         assertTrue(sample.adaptOn)
     }
+
+    @Test
+    fun parseV860TwentyEightFieldCsvWithRevEHardware() {
+        val sample = TremorTelemetryParser.parseCsv(
+            "0.55,6.00,1,45,250,1,180,76.0,1,0,1,0,0,0,4010,88,0,640,42.3,1.35,1,2,1,1,1,1,1420,0\n"
+        )
+        assertNotNull(sample)
+        sample!!
+        assertTrue(sample.dacPresent)
+        assertTrue(sample.adcPresent)
+        assertEquals(1420, sample.senseTapMv)
+        assertFalse(sample.contactOk)
+    }
 }

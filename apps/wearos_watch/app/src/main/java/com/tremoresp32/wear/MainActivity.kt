@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TremorRepository.initStorage(this)
         // Keep watch display awake while viewing live graph/controls
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
