@@ -446,6 +446,10 @@ private fun DashboardTab(
                     isTpnsMode = state.isTpnsMode,
                     isPhaseMode = state.isPhaseMode,
                     isJitterRelevant = state.isJitterRelevant,
+                    isRampRelevant = state.isRampRelevant,
+                    rampOn = state.rampOn,
+                    trackerMode = state.trackerMode,
+                    prcActive = state.prcActive,
                     medMaxUs = state.medMaxUs,
                     radMaxUs = state.radMaxUs,
                     ulnMaxUs = state.ulnMaxUs
@@ -499,6 +503,10 @@ private fun TpnsAdaptiveCard(
     isTpnsMode: Boolean,
     isPhaseMode: Boolean,
     isJitterRelevant: Boolean,
+    isRampRelevant: Boolean,
+    rampOn: Boolean,
+    trackerMode: String,
+    prcActive: Boolean,
     medMaxUs: Int,
     radMaxUs: Int,
     ulnMaxUs: Int
@@ -575,6 +583,38 @@ private fun TpnsAdaptiveCard(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) { Text("Phase Alt", fontSize = 10.sp) }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS_CR") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (tpnsPattern == 5) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("CR 3-Ch", fontSize = 10.sp) }
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS_SR") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (tpnsPattern == 6) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("SR Noise", fontSize = 10.sp) }
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("MODE,TPNS_TAPS") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (tpnsPattern == 7) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text("TAPS Alt", fontSize = 10.sp) }
+                }
             }
 
             if (isPhaseMode) {
@@ -636,26 +676,76 @@ private fun TpnsAdaptiveCard(
                 }
 
                 FilledTonalButton(
+                    onClick = { TremorRepository.sendCommand("RAMP,TOGGLE") },
+                    enabled = enabled && isRampRelevant,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isRampRelevant && rampOn) Color(0xFF0D9488) else Color(0xFF1E293B),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF1E293B).copy(alpha = 0.5f),
+                        disabledContentColor = Color(0xFF64748B)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (!isRampRelevant) "Ramp: N/A"
+                        else if (rampOn) "Ramp: ON"
+                        else "Ramp: OFF",
+                        fontSize = 11.sp
+                    )
+                }
+
+                FilledTonalButton(
                     onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = if (latest.adaptOn) Color(0xFF0D9488) else Color(0xFF1E293B),
                         contentColor = Color.White
-                    )
-                ) { Text(if (latest.adaptOn) "Adapt: ON" else "Adapt: OFF", fontSize = 12.sp) }
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text(if (latest.adaptOn) "Adapt: ON" else "Adapt: OFF", fontSize = 11.sp) }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Tremor Tracker Model",
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("SPLL", "GYRO", "BMFLC").forEach { mode ->
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("TRACK,$mode") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (trackerMode == mode) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) { Text(mode, fontSize = 11.sp) }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = { TremorRepository.sendCommand("CAL") },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Calibrate (10s FFT)", fontSize = 11.sp) }
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text("Cal 10s", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = { TremorRepository.sendCommand(if (prcActive) "PRC_ABORT" else "PRC") },
+                    enabled = enabled && (isPhaseMode || prcActive),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                ) { Text(if (prcActive) "Abort PRC" else "Auto Phase", fontSize = 11.sp) }
                 OutlinedButton(
                     onClick = { TremorRepository.sendCommand("GET_SUM") },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) { Text("Summary", fontSize = 11.sp) }
             }
 
@@ -687,7 +777,7 @@ private fun TpnsAdaptiveCard(
                     value = radUs,
                     range = 20f..180f,
                     step = 10,
-                    enabled = enabled,
+                    enabled = enabled && tpnsPattern != 6,
                     stepDown = { stepPulseUsDown(it, 180) },
                     stepUp = { stepPulseUsUp(it, 180) },
                     onNewValue = { v ->
@@ -696,13 +786,14 @@ private fun TpnsAdaptiveCard(
                         TremorRepository.sendCommand("INT_CH,RAD,$v")
                     }
                 )
+                val ulnRelevant = tpnsPattern == 3 || tpnsPattern == 5
                 TuningRow(
-                    label = if (tpnsPattern == 3) "Ulnar (ULN)" else "Ulnar (ULN • 3-Ch only)",
+                    label = if (ulnRelevant) "Ulnar (ULN)" else "Ulnar (ULN • 3-Ch/CR only)",
                     valueText = "${ulnUs.toInt()} µs",
                     value = ulnUs,
                     range = 20f..180f,
                     step = 10,
-                    enabled = enabled && tpnsPattern == 3,
+                    enabled = enabled && ulnRelevant,
                     stepDown = { stepPulseUsDown(it, 180) },
                     stepUp = { stepPulseUsUp(it, 180) },
                     onNewValue = { v ->
@@ -1928,21 +2019,21 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "1-Ch MED",
                     badgeBg = Color(0xFF0C4A6E),
                     badgeFg = Color(0xFFBAE6FD),
-                    description = "Tremor-phase-locked stimulation on the Median nerve. Uses the SPLL tracker to fire in sync with your tremor cycle to counteract motion. Uses EMD Delay and Phase Offset; Frequency and Jitter do not apply."
+                    description = "Tremor-phase-locked stimulation on the Median nerve. Uses your selected SPLL / GYRO / BMFLC tracker to fire in sync with your tremor cycle to counteract motion. Uses EMD Delay, Phase Offset, and optional Auto Phase (32 s); Frequency, Jitter, and Ramp do not apply."
                 )
                 GuideEntryRow(
                     title = "NEURO — Rhythmic Neuromodulation",
                     badge = "1-Ch MED",
                     badgeBg = Color(0xFF451A03),
                     badgeFg = Color(0xFFFDE68A),
-                    description = "Neupulse-style single-channel median-nerve entrainment. Fires a steady 5–20 Hz train (default 10 Hz) on a 1 s ON / 2 s OFF duty cycle with optional Jitter. EMD Delay and Phase Offset are hidden."
+                    description = "Neupulse-style single-channel median-nerve entrainment. Fires a steady 5–20 Hz train (default 10 Hz) on a 1 s ON / 2 s OFF duty cycle with optional Jitter and Ramp (250 ms fade-in/out). EMD Delay and Phase Offset are hidden."
                 )
                 GuideEntryRow(
                     title = "TPNS — Multi-Channel Array",
                     badge = "2–3 Ch Mux",
                     badgeBg = Color(0xFF134E4A),
                     badgeFg = Color(0xFF99F6E4),
-                    description = "Uses the PhotoMOS mux board across wrist nerves (shown on TPNS-capable firmware). Remembers your last sub-pattern when switching back:\n• 2-Ch MED↔RAD: Alternates Median and Radial each 3 s cycle (Frequency + Jitter).\n• 3-Ch Rotate: Cycles Median → Radial → Ulnar each 3 s cycle (enables ULN ceiling).\n• Phase Alt: Tremor-phase-gated MED (phase) / RAD (phase + 180°), gated off above 8 Hz. Uses EMD Delay and Phase Offset; Jitter is N/A."
+                    description = "Uses the PhotoMOS mux board across wrist nerves (shown on TPNS-capable firmware). Remembers your last sub-pattern when switching back:\n• 2-Ch MED↔RAD: Alternates Median and Radial each 3 s cycle (Frequency, Jitter, Ramp).\n• 3-Ch Rotate: Cycles Median → Radial → Ulnar each 3 s cycle (enables ULN ceiling).\n• Phase Alt: Tremor-phase-gated MED (phase) / RAD (phase + 180°), gated off above 8 Hz. Uses EMD Delay, Phase Offset, and Auto Phase (32 s); Jitter & Ramp are N/A.\n• CR 3-Ch: Randomized Coordinated Reset across all 3 nerves (3 ON / 2 silent reset cycles; enables ULN, Jitter & Ramp).\n• SR Noise: Gentle continuous random-interval sub-motor pulses on MED (≤ 60 µs, ≥ 25 ms).\n• TAPS Alt: Alternates MED ↔ RAD bursts at calibrated tremor rate (40 Hz max)."
                 )
             }
         }
@@ -1975,7 +2066,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "5–20 Hz",
                     badgeBg = Color(0xFF451A03),
                     badgeFg = Color(0xFFFDE68A),
-                    description = "Pulse repetition rate during the 1 s ON burst (default 10 Hz). Active in NEURO, TPNS 2-Ch, and TPNS 3-Ch."
+                    description = "Pulse repetition rate during the 1 s ON burst (default 10 Hz). Active in NEURO, TPNS 2-Ch, TPNS 3-Ch, and CR 3-Ch."
                 )
             }
         }
@@ -1987,7 +2078,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "±35%",
                     badgeBg = Color(0xFF451A03),
                     badgeFg = Color(0xFFFDE68A),
-                    description = "Randomizes inter-pulse spacing (strict ≥ 25 ms / 40 Hz max floor) to reduce nerve habituation. Disabled (N/A) in phase-locked modes (FES and Phase Alt)."
+                    description = "Randomizes inter-pulse spacing (strict ≥ 25 ms / 40 Hz max floor) to reduce nerve habituation. Disabled (N/A) in FES, Phase Alt, SR Noise, and TAPS Alt."
                 )
                 GuideEntryRow(
                     title = "Adapt (Closed-Loop Scaling)",
@@ -2001,14 +2092,28 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "MED/RAD/ULN",
                     badgeBg = Color(0xFF1E293B),
                     badgeFg = Color(0xFFCBD5E1),
-                    description = "Independent pulse-width ceilings (20–180 µs) per nerve channel in TPNS mode. Ulnar (ULN) is enabled only in 3-Ch Rotate."
+                    description = "Independent pulse-width ceilings (20–180 µs) per nerve channel in TPNS mode. Ulnar (ULN) is enabled in 3-Ch Rotate and CR 3-Ch."
                 )
                 GuideEntryRow(
                     title = "Calibrate (10s FFT) & Summary",
                     badge = "Diagnostics",
                     badgeBg = Color(0xFF0C4A6E),
                     badgeFg = Color(0xFFBAE6FD),
-                    description = "Calibrate pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the SPLL. Summary saves session metrics (level 0–4, active seconds, avg/peak power) to Daily Trends."
+                    description = "Calibrate pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the tracker and set the TAPS Alt rate. Summary saves session metrics (level 0–4, active seconds, avg/peak power) to Daily Trends."
+                )
+                GuideEntryRow(
+                    title = "Burst Ramp & Research Patterns",
+                    badge = "Prototype",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "Ramp adds a 250 ms fade-in/out on NEURO/TPNS bursts. CR 3-Ch runs randomized Coordinated Reset (3 ON / 2 silent reset cycles). SR Noise sends gentle random-interval sub-motor pulses (≤ 60 µs, ≥ 25 ms). TAPS Alt alternates MED ↔ RAD at calibrated tremor rate (40 Hz max)."
+                )
+                GuideEntryRow(
+                    title = "Tracker Models & Auto Phase (PRC)",
+                    badge = "SPLL/GYRO/BMFLC",
+                    badgeBg = Color(0xFF451A03),
+                    badgeFg = Color(0xFFFDE68A),
+                    description = "SPLL tracks linear accel; GYRO fuses 6-axis rotational tremor; BMFLC runs a 17-bin multi-tone adaptive tracker. Auto Phase (32 s) sweeps 0°–315° in 45° steps in FES/Phase Alt to find the lowest-tremor phase."
                 )
             }
         }

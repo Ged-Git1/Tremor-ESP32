@@ -101,7 +101,7 @@ data class TremorUiState(
             latest.muxCh > 0 || latest.jitterOn || latest.adaptOn
 
     val isTpnsMode: Boolean
-        get() = latest.neuromodMode && (tpnsPattern == 2 || tpnsPattern == 3 || tpnsPattern == 4)
+        get() = latest.neuromodMode && tpnsPattern in 2..7
 
     val isNeuroMode: Boolean
         get() = latest.neuromodMode && !isTpnsMode
@@ -110,7 +110,7 @@ data class TremorUiState(
         get() = !latest.neuromodMode || tpnsPattern == 4
 
     val isJitterRelevant: Boolean
-        get() = latest.neuromodMode && tpnsPattern != 4
+        get() = latest.neuromodMode && tpnsPattern !in listOf(4, 6, 7)
 
     val bannerState: DeviceBannerState
         get() = when {
@@ -185,6 +185,15 @@ object TremorTelemetryParser {
                 intensityUs = if (obj.has("intensityUs") && obj.opt("intensityUs") is Number) obj.optInt("intensityUs") else null,
                 emdMs = if (obj.has("emdMs") && obj.opt("emdMs") is Number) obj.optDouble("emdMs").toInt() else null,
                 jitter = if (obj.has("jitter")) obj.optInt("jitter") == 1 else null,
+                ramp = if (obj.has("ramp")) obj.optInt("ramp") == 1 else null,
+                track = obj.optString("track", "").ifEmpty { null },
+                prc = if (obj.has("prc")) {
+                    val rawPrc = obj.opt("prc")
+                    when (rawPrc) {
+                        is Number -> if (rawPrc.toInt() == 1) "STARTED" else "ABORTED"
+                        else -> rawPrc?.toString()
+                    }
+                } else null,
                 adapt = if (obj.has("adapt")) obj.optInt("adapt") == 1 else null,
                 dac = if (obj.has("dac")) obj.optInt("dac") == 1 else null,
                 adc = if (obj.has("adc")) obj.optInt("adc") == 1 else null,
@@ -216,6 +225,9 @@ data class JsonReply(
     val intensityUs: Int? = null,
     val emdMs: Int? = null,
     val jitter: Boolean? = null,
+    val ramp: Boolean? = null,
+    val track: String? = null,
+    val prc: String? = null,
     val adapt: Boolean? = null,
     val dac: Boolean? = null,
     val adc: Boolean? = null,

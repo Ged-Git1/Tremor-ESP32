@@ -744,7 +744,10 @@ private fun TuningScreen(state: TremorUiState) {
                     item {
                         val (patLabel, nextCmd) = when (state.tpnsPattern) {
                             3 -> "TPNS 3-Ch" to "MODE,TPNS_PHASE"
-                            4 -> "Phase Alt" to "MODE,TPNS2"
+                            4 -> "Phase Alt" to "MODE,TPNS_CR"
+                            5 -> "CR 3-Ch" to "MODE,TPNS_SR"
+                            6 -> "SR Noise" to "MODE,TPNS_TAPS"
+                            7 -> "TAPS Alt" to "MODE,TPNS2"
                             else -> "TPNS 2-Ch" to "MODE,TPNS3"
                         }
                         Chip(
@@ -1043,13 +1046,13 @@ private fun GuideScreen() {
             item {
                 GuideWearCard(
                     title = "TPNS Patterns",
-                    body = "• 2-Ch: MED ↔ RAD (Freq + Jitter).\n• 3-Ch: MED → RAD → ULN.\n• Phase Alt: MED/RAD ±180°, ≤8 Hz (EMD)."
+                    body = "• 2-Ch: MED ↔ RAD (Freq + Jitter).\n• 3-Ch: MED → RAD → ULN.\n• Phase Alt: MED/RAD ±180°, ≤8 Hz.\n• CR 3-Ch: Shuffled 3 ON / 2 off.\n• SR: Random ≤60 µs, ≥25 ms.\n• TAPS: MED↔RAD @ cal Hz."
                 )
             }
             item {
                 GuideWearCard(
                     title = "Key Options",
-                    body = "• EMD (10–120 ms) & Phase: FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch.\n• Jitter (±35%): N/A in phase modes.\n• Adapt: Auto 20–100% (≥20 µs floor; resets on INT/Resume/Mode).\n• Cal 10s: FFT hold (output OFF)."
+                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt: 20–100% (≥20 µs floor; resets on INT/Resume/Mode).\n• Cal 10s: FFT hold (output OFF)."
                 )
             }
             item {

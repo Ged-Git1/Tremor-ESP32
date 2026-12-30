@@ -244,7 +244,7 @@ object TremorRepository {
                             deviceId = reply.deviceId ?: current.deviceId,
                             fesPhaseDeg = reply.phaseDeg ?: current.fesPhaseDeg,
                             tpnsPattern = reply.tpnsPat ?: current.tpnsPattern,
-                            lastTpnsPattern = if (reply.tpnsPat != null && reply.tpnsPat in 2..4) reply.tpnsPat else current.lastTpnsPattern,
+                            lastTpnsPattern = if (reply.tpnsPat != null && reply.tpnsPat in 2..7) reply.tpnsPat else current.lastTpnsPattern,
                             neuroFreqHz = reply.neuroHz ?: current.neuroFreqHz,
                             medMaxUs = reply.medUs ?: if (reply.ch == 1 && reply.us != null) reply.us else current.medMaxUs,
                             radMaxUs = reply.radUs ?: if (reply.ch == 2 && reply.us != null) reply.us else current.radMaxUs,

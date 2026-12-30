@@ -126,7 +126,37 @@ const uint8_t  NEURO_FREQ_DEFAULT_HZ   = 10;     // Default 10 Hz (Neupulse prot
 const uint16_t NEURO_DEFAULT_PULSE_US  = 40;     // 40 µs gentle starting point at 24 mA (0.96 µC); titrate up with INT+
 const uint16_t NEURO_ON_SAMPLES        = 100;    // 1.0 s ON window @ 100 Hz control loop
 const uint16_t NEURO_OFF_SAMPLES       = 200;    // 2.0 s OFF window (comfort duty cycle)
+const uint16_t NEURO_RAMP_SAMPLES      = 25;     // 250 ms trapezoidal ramp-in / ramp-out inside ON window
 const uint16_t MODE_TOGGLE_HOLD_MS     = 2000;   // Hold both EMD buttons 2 s to toggle mode
+volatile uint8_t rampEnabled           = 0;      // 0=square burst envelope, 1=trapezoidal soft ramp
+
+// Tracker selection (0=SPLL accel-only, 1=GYRO-fused SPLL, 2=BMFLC gyro-fused)
+const float GYRO_TO_ACCEL_EQUIV = 0.015f;       // ~100 deg/s <-> ~1.5 m/s^2 equivalent scale
+const int   BMFLC_BINS          = 17;           // 3.5 .. 11.5 Hz @ 0.5 Hz step
+const float BMFLC_FREQ_START_HZ = 3.5f;
+const float BMFLC_FREQ_STEP_HZ  = 0.5f;
+const float BMFLC_MU            = 0.025f;
+const float BMFLC_LEAK          = 0.998f;
+volatile uint8_t trackerMode    = 0;
+
+static const char *trackerModeName(uint8_t m) {
+  if (m == 1) return "GYRO";
+  if (m == 2) return "BMFLC";
+  return "SPLL";
+}
+
+// Automated Phase-Response Curve (PRC) sweep state (owned by vControlTask)
+const uint8_t  PRC_NUM_ANGLES     = 8;          // 0, 45, 90, 135, 180, 225, 270, 315 deg
+const uint16_t PRC_SETTLE_SAMPLES = 50;         // 0.5 s settle per angle @ 100 Hz
+const uint16_t PRC_EVAL_SAMPLES   = 350;        // 3.5 s measure per angle (32 s total)
+volatile bool     prcActive            = false;
+volatile bool     prcResetPending      = false;
+volatile bool     prcDoneNotifyPending = false;
+volatile uint16_t prcSavedPhaseDeg     = 270;
+volatile uint16_t prcBestDeg           = 270;
+volatile float    prcBestPwr           = 0.0f;
+volatile uint16_t prcWorstDeg          = 0;
+volatile float    prcWorstPwr          = 0.0f;
 
 volatile uint8_t neuroFreqHz = NEURO_FREQ_DEFAULT_HZ; // Adjustable 5-20 Hz in NEURO mode
 volatile uint8_t tpnsPattern = 0;                     // 0=Single MED, 2=Alt MED<->RAD, 3=Rotate MED->RAD->ULN, 4=Tremor-phase-gated MED(0)/RAD(180)
@@ -350,6 +380,19 @@ static int applyAdaptScale(int chMaxUs, int ceiling) {
   return constrain(scaled, MIN_PULSE_US, clamped);
 }
 
+static int applyBurstRamp(int targetUs, uint16_t sampleInOnWin) {
+  if (!rampEnabled || targetUs <= MIN_PULSE_US || sampleInOnWin >= NEURO_ON_SAMPLES) {
+    return targetUs;
+  }
+  uint16_t dist = sampleInOnWin;
+  uint16_t fromEnd = (uint16_t)((NEURO_ON_SAMPLES - 1) - sampleInOnWin);
+  if (fromEnd < dist) dist = fromEnd;
+  if (dist >= NEURO_RAMP_SAMPLES) return targetUs;
+  float frac = (float)dist / (float)NEURO_RAMP_SAMPLES;
+  int ramped = MIN_PULSE_US + (int)lroundf((float)(targetUs - MIN_PULSE_US) * frac);
+  return constrain(ramped, MIN_PULSE_US, targetUs);
+}
+
 // 10 s postural-hold Goertzel DFT calibration state (owned by vControlTask)
 volatile bool calActive = false;
 volatile bool calDoneNotifyPending = false;
@@ -373,8 +416,29 @@ static void incPauseCount() {
   portEXIT_CRITICAL(&statsMux);
 }
 
-// Light PRNG (xorshift32) for jittered inter-pulse intervals
+const int SR_MAX_PULSE_US = 60; // Gentle sub-motor cap for Stochastic Resonance (TPNS_SR)
+
+// Light PRNG (xorshift32) for jittered / CR / stochastic inter-pulse intervals
 static uint32_t rngState = 0xA5A51234UL;
+static uint32_t nextRandU32() {
+  rngState ^= rngState << 13;
+  rngState ^= rngState >> 17;
+  rngState ^= rngState << 5;
+  return rngState;
+}
+
+uint32_t stochasticPeriodTicks() {
+  // Exponential (Poisson-like) inter-pulse interval around ~55 ms mean,
+  // strictly clamped to [25 ms (40 Hz max), 200 ms] invariant!
+  float u = (float)(nextRandU32() & 0xFFFFUL) / 65536.0f; // [0, 1)
+  if (u > 0.995f) u = 0.995f;
+  float ms = 25.0f - (30.0f * logf(1.0f - u));
+  uint32_t ticks = (uint32_t)(ms * (1000.0f / (float)EMS_TICK_US));
+  const uint32_t maxTicks = 200000UL / EMS_TICK_US;
+  if (ticks < FES_PERIOD_TICKS) ticks = FES_PERIOD_TICKS;
+  if (ticks > maxTicks) ticks = maxTicks;
+  return ticks;
+}
 uint32_t jitteredPeriodTicks(uint8_t baseHz) {
   uint32_t baseTicks = neuroPeriodTicksForHz(baseHz);
   if (!jitterEnabled) return baseTicks;
@@ -615,13 +679,23 @@ void handleBleCommand(char *cmd) {
         tpnsPattern = 3; muxManualOverride = 0; tpnsStepResetPending = true; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TPNS_PHASE") || !strcasecmp(arg, "4")) {
         tpnsPattern = 4; muxManualOverride = 0; setNeuromodMode(1, true);
+      } else if (!strcasecmp(arg, "TPNS_CR") || !strcasecmp(arg, "5")) {
+        tpnsPattern = 5; muxManualOverride = 0; tpnsStepResetPending = true; setNeuromodMode(1, true);
+      } else if (!strcasecmp(arg, "TPNS_SR") || !strcasecmp(arg, "6")) {
+        tpnsPattern = 6; muxManualOverride = 0; setNeuromodMode(1, true);
+      } else if (!strcasecmp(arg, "TPNS_TAPS") || !strcasecmp(arg, "7")) {
+        tpnsPattern = 7; muxManualOverride = 0; tpnsStepResetPending = true; setNeuromodMode(1, true);
       } else if (!strcasecmp(arg, "TOGGLE")) {
         tpnsPattern = 0; muxManualOverride = 0; setNeuromodMode(neuromodMode ? 0 : 1, true);
       } else {
         validMode = false;
-        bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE\"}");
+        bleNotify("{\"ok\":0,\"err\":\"MODE use FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TPNS_CR|TPNS_SR|TPNS_TAPS|TOGGLE\"}");
       }
       if (validMode && tpnsPattern != prevPat) {
+        if (prcActive && (neuromodMode && tpnsPattern != 4)) {
+          prcActive = false;
+          fesPhaseDeg = prcSavedPhaseDeg;
+        }
         resetAdaptScale();
         markPendingSave();
       }
@@ -765,6 +839,16 @@ void handleBleCommand(char *cmd) {
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":1,\"jitter\":%d}", (int)jitterEnabled);
       bleNotify(resp);
+    } else if (!strncasecmp(tok, "RAMP,", 5)) {
+      char *arg = tok + 5;
+      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      rampEnabled = 1;
+      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) rampEnabled = 0;
+      else if (!strcasecmp(arg, "TOGGLE"))                      rampEnabled = rampEnabled ? 0 : 1;
+      else { bleNotify("{\"ok\":0,\"err\":\"RAMP use 0|1|TOGGLE\"}"); continue; }
+      markPendingSave();
+      char resp[48];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"ramp\":%d}", (int)rampEnabled);
+      bleNotify(resp);
     } else if (!strncasecmp(tok, "ADAPT,", 6)) {
       char *arg = tok + 6;
       if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      { adaptEnabled = 1; resetAdaptScale(); }
@@ -786,12 +870,44 @@ void handleBleCommand(char *cmd) {
       } else {
         bleNotify("{\"ok\":0,\"err\":\"ADAPT_SEC range 60-600\"}");
       }
+    } else if (!strncasecmp(tok, "TRACK,", 6)) {
+      char *arg = tok + 6;
+      if (!strcasecmp(arg, "SPLL") || !strcasecmp(arg, "0"))       trackerMode = 0;
+      else if (!strcasecmp(arg, "GYRO") || !strcasecmp(arg, "1"))  trackerMode = 1;
+      else if (!strcasecmp(arg, "BMFLC") || !strcasecmp(arg, "2")) trackerMode = 2;
+      else { bleNotify("{\"ok\":0,\"err\":\"TRACK use SPLL|GYRO|BMFLC\"}"); continue; }
+      markPendingSave();
+      char resp[56];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"track\":\"%s\"}", trackerModeName(trackerMode));
+      bleNotify(resp);
+    } else if (!strcasecmp(tok, "PRC")) {
+      if (systemFault || !systemArmed || userPaused || userSuspended || calActive) {
+        bleNotify("{\"ok\":0,\"err\":\"PRC requires active armed non-CAL state\"}");
+      } else if (neuromodMode && tpnsPattern != 4) {
+        bleNotify("{\"ok\":0,\"err\":\"PRC requires FES or TPNS_PHASE mode\"}");
+      } else if (prcActive) {
+        bleNotify("{\"ok\":0,\"err\":\"PRC already running\"}");
+      } else {
+        prcSavedPhaseDeg = fesPhaseDeg;
+        prcResetPending = true;
+        prcActive = true;
+        bleNotify("{\"ok\":1,\"prc\":\"STARTED\",\"sec\":32,\"angles\":8}");
+      }
+    } else if (!strcasecmp(tok, "PRC_ABORT")) {
+      if (prcActive) {
+        prcActive = false;
+        fesPhaseDeg = prcSavedPhaseDeg;
+      }
+      char resp[72];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"prc\":\"ABORTED\",\"phaseDeg\":%u}", (unsigned)fesPhaseDeg);
+      bleNotify(resp);
     } else if (!strcasecmp(tok, "CAL")) {
       if (systemFault || !systemArmed) {
         bleNotify("{\"ok\":0,\"err\":\"CAL requires armed non-fault state\"}");
       } else if (calActive) {
         bleNotify("{\"ok\":0,\"err\":\"CAL already running\"}");
       } else {
+        if (prcActive) { prcActive = false; fesPhaseDeg = prcSavedPhaseDeg; }
         calSampleCount = 0;
         calActive = true;
         bleNotify("{\"ok\":1,\"cal\":\"STARTED\",\"sec\":10}");
@@ -983,8 +1099,9 @@ void handleBleCommand(char *cmd) {
       bleNotify(resp);
 
       snprintf(resp, sizeof(resp),
-        "{\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d}",
-        (int)currentBattMv, (int)currentBattPct, (int)currentChgState, getSessionRemainingSec());
+        "{\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d,\"ramp\":%d,\"track\":\"%s\",\"prc\":%d}",
+        (int)currentBattMv, (int)currentBattPct, (int)currentChgState, getSessionRemainingSec(),
+        rampEnabled ? 1 : 0, trackerModeName(trackerMode), prcActive ? 1 : 0);
       bleNotify(resp);
 
       if (systemFault) {
@@ -996,8 +1113,8 @@ void handleBleCommand(char *cmd) {
         }
       }
     } else if (!strcasecmp(tok, "HELP")) {
-      bleNotify("CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; MUX,MED|RAD|ULN|OFF|AUTO; PAUSE; SUSPEND; RESUME; GET; PING");
-      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-500; FREQ,5-20; JITTER; ADAPT; CAL; GET_SUM; CURR; HV; OPENLEAD");
+      bleNotify("CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TPNS_CR|TPNS_SR|TPNS_TAPS|TOGGLE; MUX; PAUSE; SUSPEND; RESUME; GET; PING");
+      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-180; FREQ,5-20; JITTER; RAMP; TRACK; PRC; ADAPT; CAL; GET_SUM; CURR; HV; OPENLEAD");
     } else {
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":0,\"err\":\"unknown cmd\"}");
@@ -1522,12 +1639,30 @@ void vControlTask(void *pvParameters) {
   const TickType_t xFrequency = pdMS_TO_TICKS(10);
 
   // Per-axis gravity removal & 3.5-12 Hz bandpass (f0=6.5 Hz, BW=8.5 Hz @ 100 Hz)
+  // Channels 0..2 = linear accel (m/s^2), channels 3..5 = scaled gyro (rad/deg equiv)
   bool gravInit = false;
   float grav[3] = {0.0f, 0.0f, 1.0f};
-  float bp_w1[3] = {0.0f, 0.0f, 0.0f};
-  float bp_w2[3] = {0.0f, 0.0f, 0.0f};
-  float rmsSq[3] = {0.0f, 0.0f, 0.0f};
+  float bp_w1[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  float bp_w2[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  float rmsSq[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
   int domAxis = 2;
+
+  // BMFLC incremental complex oscillator bank (3.5..11.5 Hz @ 0.5 Hz, zero per-tick sin/cos)
+  static float bmCos[BMFLC_BINS], bmSin[BMFLC_BINS];
+  static float bmDCos[BMFLC_BINS], bmDSin[BMFLC_BINS];
+  static float bmA[BMFLC_BINS], bmB[BMFLC_BINS];
+  static float bmFreq[BMFLC_BINS];
+  static uint16_t bmRenormCnt = 0;
+  for (int k = 0; k < BMFLC_BINS; k++) {
+    bmFreq[k] = BMFLC_FREQ_START_HZ + k * BMFLC_FREQ_STEP_HZ;
+    float dRad = (2.0f * PI * bmFreq[k]) / FS;
+    bmDCos[k] = cosf(dRad);
+    bmDSin[k] = sinf(dRad);
+    bmCos[k] = 1.0f;
+    bmSin[k] = 0.0f;
+    bmA[k] = 0.0f;
+    bmB[k] = 0.0f;
+  }
 
   float prevX = 0.0f;
   uint16_t samplesSinceZc = 0;
@@ -1622,7 +1757,7 @@ void vControlTask(void *pvParameters) {
       }
     }
 
-    float bpOut[3];
+    float bpOut[6];
     for (int ax = 0; ax < 3; ax++) {
       grav[ax] = (0.97f * grav[ax]) + (0.03f * rawG[ax]);
       float linAccel = (rawG[ax] - grav[ax]) * 9.81f;
@@ -1632,9 +1767,22 @@ void vControlTask(void *pvParameters) {
       bp_w1[ax] = w;
       rmsSq[ax] = (0.92f * rmsSq[ax]) + (0.08f * (bpOut[ax] * bpOut[ax]));
     }
-
-    // Select dominant tremor axis with 25% hysteresis to work in any wrist orientation
+    float rawGyro[3] = {imu.data.gyroX, imu.data.gyroY, imu.data.gyroZ};
     for (int ax = 0; ax < 3; ax++) {
+      int ch = ax + 3;
+      float gSig = rawGyro[ax] * GYRO_TO_ACCEL_EQUIV;
+      float w = gSig - (a1 * bp_w1[ch]) - (a2 * bp_w2[ch]);
+      bpOut[ch] = (b0 * w) + (b1 * bp_w1[ch]) + (b2 * bp_w2[ch]);
+      bp_w2[ch] = bp_w1[ch];
+      bp_w1[ch] = w;
+      rmsSq[ch] = (0.92f * rmsSq[ch]) + (0.08f * (bpOut[ch] * bpOut[ch]));
+    }
+
+    // Select dominant tremor axis with 25% hysteresis (accel-only for SPLL, 6-axis for GYRO/BMFLC)
+    uint8_t trackSnap = trackerMode;
+    int maxAxes = (trackSnap >= 1) ? 6 : 3;
+    if (domAxis >= maxAxes) domAxis = 2;
+    for (int ax = 0; ax < maxAxes; ax++) {
       if (ax != domAxis && rmsSq[ax] > (rmsSq[domAxis] * 1.25f + 0.01f)) {
         domAxis = ax;
       }
@@ -1642,9 +1790,51 @@ void vControlTask(void *pvParameters) {
 
     float x = bpOut[domAxis];
     float tremorAmp = sqrtf(2.0f * rmsSq[domAxis]);
-    float bandPwr = rmsSq[0] + rmsSq[1] + rmsSq[2];
+    float accelBandPwr = rmsSq[0] + rmsSq[1] + rmsSq[2];
+    float gyroBandPwr  = rmsSq[3] + rmsSq[4] + rmsSq[5];
+    float bandPwr = (trackSnap >= 1) ? fmaxf(accelBandPwr, gyroBandPwr) : accelBandPwr;
     currentBandPower = bandPwr;
     float denom = fmaxf(tremorAmp, 0.5f);
+
+    // Update BMFLC bank continuously when trackerMode == 2 (near-zero lag multi-tone tracker)
+    float bmflcTheta = theta;
+    float bmflcHz = integrator / (2.0f * PI);
+    bool bmflcLocked = false;
+    if (trackSnap == 2) {
+      float yHat = 0.0f, yQuad = 0.0f;
+      bmRenormCnt++;
+      bool doRenorm = (bmRenormCnt >= 100);
+      if (doRenorm) bmRenormCnt = 0;
+      for (int k = 0; k < BMFLC_BINS; k++) {
+        float c = bmCos[k], s = bmSin[k];
+        float nc = c * bmDCos[k] - s * bmDSin[k];
+        float ns = s * bmDCos[k] + c * bmDSin[k];
+        if (doRenorm) {
+          float inv = 1.0f / fmaxf(sqrtf(nc * nc + ns * ns), 1e-6f);
+          nc *= inv;
+          ns *= inv;
+        }
+        bmCos[k] = nc;
+        bmSin[k] = ns;
+        yHat  += bmA[k] * nc + bmB[k] * ns;
+        yQuad += -bmA[k] * ns + bmB[k] * nc;
+      }
+      float err = constrain(x - yHat, -3.0f, 3.0f);
+      float sumW = 0.0f, sumWF = 0.0f;
+      for (int k = 0; k < BMFLC_BINS; k++) {
+        bmA[k] = BMFLC_LEAK * bmA[k] + BMFLC_MU * err * bmCos[k];
+        bmB[k] = BMFLC_LEAK * bmB[k] + BMFLC_MU * err * bmSin[k];
+        float wSq = bmA[k] * bmA[k] + bmB[k] * bmB[k];
+        sumW += wSq;
+        sumWF += wSq * bmFreq[k];
+      }
+      if (sumW > 1e-4f) {
+        bmflcHz = constrain(sumWF / sumW, F_MIN, F_MAX);
+      }
+      bmflcTheta = atan2f(yHat, yQuad);
+      if (bmflcTheta < 0.0f) bmflcTheta += 2.0f * PI;
+      bmflcLocked = (tremorAmp > TREMOR_THRESHOLD) && (sumW > 0.04f) && ((yHat * yHat + yQuad * yQuad) > 0.04f);
+    }
 
     // Upward zero-crossing frequency assist while acquiring lock across 3.5-12 Hz
     samplesSinceZc++;
@@ -1676,26 +1866,33 @@ void vControlTask(void *pvParameters) {
     while (theta >= 2.0f * PI) theta -= 2.0f * PI;
     while (theta < 0.0f)       theta += 2.0f * PI;
 
+    // Select active phase/frequency/lock source (SPLL/GYRO vs BMFLC)
+    float activeTheta = (trackSnap == 2) ? bmflcTheta : theta;
+    float activeOmega = (trackSnap == 2) ? (2.0f * PI * bmflcHz) : omega;
+    float activeHz    = (trackSnap == 2) ? bmflcHz : (integrator / (2.0f * PI));
+
     // Programmable phase target (default 270 deg = 3*PI/2 antagonist counter-phase)
     // advanced by electromechanical delay (tau_emd)
-    float phaseAdvance = omega * tau_emd;
+    float phaseAdvance = activeOmega * tau_emd;
     float basePhaseRad = ((float)(fesPhaseDeg % 360)) * (PI / 180.0f);
     float targetTheta = basePhaseRad - phaseAdvance;
     while (targetTheta >= 2.0f * PI) targetTheta -= 2.0f * PI;
     while (targetTheta < 0.0f)       targetTheta += 2.0f * PI;
 
-    float diff = theta - targetTheta;
+    float diff = activeTheta - targetTheta;
     while (diff > PI)  diff -= 2.0f * PI;
     while (diff < -PI) diff += 2.0f * PI;
 
     // Anti-phase target (+180 deg) for tremor-phase-gated TPNS MED/RAD alternation
     float targetThetaAlt = targetTheta + PI;
     if (targetThetaAlt >= 2.0f * PI) targetThetaAlt -= 2.0f * PI;
-    float diffAlt = theta - targetThetaAlt;
+    float diffAlt = activeTheta - targetThetaAlt;
     while (diffAlt > PI)  diffAlt -= 2.0f * PI;
     while (diffAlt < -PI) diffAlt += 2.0f * PI;
 
-    bool isLocked = (tremorAmp > TREMOR_THRESHOLD) && (inPhaseLpf > 0.25f) && (fabsf(quadErrLpf) < 0.25f);
+    bool isLocked = (trackSnap == 2)
+      ? bmflcLocked
+      : ((tremorAmp > TREMOR_THRESHOLD) && (inPhaseLpf > 0.25f) && (fabsf(quadErrLpf) < 0.25f));
 
     // Standby-until-lock state machine & non-resetting 15-minute session timer:
     // Manual pause/suspend freezes sessionRemainingMs. It only resets to 15:00
@@ -1776,6 +1973,64 @@ void vControlTask(void *pvParameters) {
     bool effectiveStandby = (modeSnap && patSnap != 4) ? suppressed : (suppressed || inStandby);
     systemStandby = effectiveStandby;
 
+    // Automated Phase-Response Curve (PRC) sweep: steps 0..315 deg in 45 deg increments (4 s/step)
+    static uint8_t prcIdx = 0;
+    static uint16_t prcSampleInStep = 0;
+    static float prcPwrAccum = 0.0f;
+    static uint16_t prcPwrCnt = 0;
+    static float prcBestLocal = 1e9f;
+    static float prcWorstLocal = -1.0f;
+    static uint16_t prcBestDegLocal = 270;
+    static uint16_t prcWorstDegLocal = 0;
+    if (prcActive) {
+      if (suppressed || calActive || (modeSnap && patSnap != 4)) {
+        prcActive = false;
+        fesPhaseDeg = prcSavedPhaseDeg;
+      } else {
+        if (prcResetPending) {
+          prcResetPending = false;
+          prcIdx = 0;
+          prcSampleInStep = 0;
+          prcPwrAccum = 0.0f;
+          prcPwrCnt = 0;
+          prcBestLocal = 1e9f;
+          prcWorstLocal = -1.0f;
+          prcBestDegLocal = prcSavedPhaseDeg;
+          prcWorstDegLocal = 0;
+          fesPhaseDeg = 0;
+        }
+        if (prcSampleInStep >= PRC_SETTLE_SAMPLES) {
+          prcPwrAccum += bandPwr;
+          prcPwrCnt++;
+        }
+        prcSampleInStep++;
+        if (prcSampleInStep >= PRC_SETTLE_SAMPLES + PRC_EVAL_SAMPLES) {
+          float avg = (prcPwrCnt > 0) ? (prcPwrAccum / (float)prcPwrCnt) : bandPwr;
+          uint16_t deg = (uint16_t)(prcIdx * 45);
+          if (avg < prcBestLocal) { prcBestLocal = avg; prcBestDegLocal = deg; }
+          if (avg > prcWorstLocal) { prcWorstLocal = avg; prcWorstDegLocal = deg; }
+          prcIdx++;
+          prcSampleInStep = 0;
+          prcPwrAccum = 0.0f;
+          prcPwrCnt = 0;
+          if (prcIdx >= PRC_NUM_ANGLES) {
+            prcBestDeg = prcBestDegLocal;
+            prcBestPwr = prcBestLocal;
+            prcWorstDeg = prcWorstDegLocal;
+            prcWorstPwr = prcWorstLocal;
+            fesPhaseDeg = prcBestDegLocal;
+            markPendingSave();
+            prcActive = false;
+            prcDoneNotifyPending = true;
+            Serial.printf("[PRC] Best=%u deg (pwr=%.2f), Worst=%u deg (pwr=%.2f)\n",
+                          (unsigned)prcBestDegLocal, prcBestLocal, (unsigned)prcWorstDegLocal, prcWorstLocal);
+          } else {
+            fesPhaseDeg = (uint16_t)(prcIdx * 45);
+          }
+        }
+      }
+    }
+
     // Session statistics + closed-loop ADAPT intensity hysteresis (every adaptIntervalSec)
     static uint16_t secSampleCnt = 0;
     static uint32_t adaptTickCnt = 0;
@@ -1826,9 +2081,18 @@ void vControlTask(void *pvParameters) {
     int activePulseWidth = MIN_PULSE_US;
     bool rawTrigger;
     static uint8_t tpnsStep = 0;
+    static uint8_t crOrder[3] = {1, 2, 3};
+    static uint8_t crCycleIdx = 0;
+    static uint8_t crLastCh = 0;
+    static uint16_t tapsTick = 0;
+    static uint8_t tapsSide = 0;
     if (tpnsStepResetPending) {
       tpnsStepResetPending = false;
       tpnsStep = 0;
+      crCycleIdx = 0;
+      crLastCh = 0;
+      tapsTick = 0;
+      tapsSide = 0;
     }
 
     // Apply manual bench MUX override exclusively on Core 1 (when safe)
@@ -1870,9 +2134,50 @@ void vControlTask(void *pvParameters) {
           activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING) : 0;
         }
       }
+    } else if (modeSnap && patSnap == 6) {
+      // ---- Stochastic Resonance (TPNS_SR): gentle random-interval sub-motor sensory noise ----
+      neuroScheduleSample = NEURO_ON_SAMPLES;
+      uint8_t desiredCh = suppressed ? 0 : (muxManualOverride ? muxManualTarget : 1);
+      bool switchedThisTick = false;
+      if (muxChannel != desiredCh) {
+        applyMuxChannelSafe(desiredCh);
+        switchedThisTick = true;
+      }
+      int srCap = min(constrain((int)max_pulse_us, MIN_PULSE_US, SR_MAX_PULSE_US), NEURO_MAX_PULSE_CEILING);
+      int scaledSr = applyAdaptScale(srCap, SR_MAX_PULSE_US);
+      rawTrigger = !switchedThisTick && !suppressed && !muxSwitchingGuard && (muxChannel != 0) && (scaledSr >= MIN_PULSE_US);
+      activePulseWidth = rawTrigger ? constrain(scaledSr, MIN_PULSE_US, SR_MAX_PULSE_US) : 0;
+    } else if (modeSnap && patSnap == 7) {
+      // ---- TAPS-style alternating MED <-> RAD sensory bursts at calibrated tremor rate ----
+      neuroScheduleSample = NEURO_ON_SAMPLES;
+      if (suppressed) {
+        tapsTick = 0;
+        rawTrigger = false;
+        activePulseWidth = 0;
+        if (!muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
+      } else {
+        float tapsHz = constrain((float)calPeakHz, 3.5f, 6.25f);
+        uint16_t halfSamples = (uint16_t)constrain((int)lroundf(FS / (2.0f * tapsHz)), 8, 15);
+        tapsTick++;
+        if (tapsTick >= halfSamples) {
+          tapsTick = 0;
+          tapsSide = tapsSide ? 0 : 1;
+        }
+        uint8_t desiredCh = muxManualOverride ? muxManualTarget : (tapsSide ? 2 : 1);
+        bool switchedThisTick = false;
+        if (muxChannel != desiredCh) {
+          applyMuxChannelSafe(desiredCh);
+          switchedThisTick = true;
+        }
+        uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
+        int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
+        rawTrigger = !switchedThisTick && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
+        activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING) : 0;
+      }
     } else if (modeSnap) {
-      // ---- Neuromodulation / TPNS mode: 5-20 Hz train, optional 2/3-nerve mux ----
-      // Cycles 1 s ON / 2 s OFF. In TPNS2/TPNS3 modes, advances the PhotoMOS relay
+      // ---- Neuromodulation / TPNS / Coordinated Reset (CR) mode ----
+      // Cycles 1 s ON / 2 s OFF. In TPNS2/TPNS3/TPNS_CR modes, advances the PhotoMOS relay
       // during the 2 s OFF gap using break-before-make switching.
       if (suppressed) {
         neuroScheduleSample = NEURO_ON_SAMPLES;
@@ -1880,6 +2185,7 @@ void vControlTask(void *pvParameters) {
         if (!muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
       } else {
         bool inOnWindow = (neuroScheduleSample < NEURO_ON_SAMPLES);
+        bool crSilent = (patSnap == 5 && crCycleIdx >= 3); // 3 ON / 2 silent reset cycles (Tass CR)
         uint8_t desiredCh = 1; // Default: Median nerve
         if (muxManualOverride) {
           desiredCh = muxManualTarget;
@@ -1887,22 +2193,43 @@ void vControlTask(void *pvParameters) {
           desiredCh = (tpnsStep % 2 == 0) ? 1 : 2; // MED <-> RAD
         } else if (patSnap == 3) {
           desiredCh = (uint8_t)(1 + (tpnsStep % 3)); // MED -> RAD -> ULN
+        } else if (patSnap == 5) {
+          if (crSilent) {
+            desiredCh = 0;
+          } else {
+            if (crCycleIdx == 0 && neuroScheduleSample == 0) {
+              crOrder[0] = 1; crOrder[1] = 2; crOrder[2] = 3;
+              for (int i = 2; i > 0; i--) {
+                int j = (int)(nextRandU32() % (uint32_t)(i + 1));
+                uint8_t tmp = crOrder[i]; crOrder[i] = crOrder[j]; crOrder[j] = tmp;
+              }
+              if (crOrder[0] == crLastCh) {
+                uint8_t tmp = crOrder[0]; crOrder[0] = crOrder[1]; crOrder[1] = tmp;
+              }
+            }
+            desiredCh = crOrder[crCycleIdx];
+          }
         }
         bool switchedThisTick = false;
         // Only switch PhotoMOS relay during OFF window (never mid-burst)
         if (!inOnWindow && muxChannel != desiredCh) {
           applyMuxChannelSafe(desiredCh);
           switchedThisTick = true;
-        } else if (inOnWindow && muxChannel == 0 && desiredCh != 0) {
+        } else if (inOnWindow && muxChannel == 0 && desiredCh != 0 && !crSilent) {
           applyMuxChannelSafe(desiredCh);
           switchedThisTick = true;
         }
+        uint16_t curSampleInOn = neuroScheduleSample;
         neuroScheduleSample++;
         if (neuroScheduleSample >= NEURO_ON_SAMPLES + NEURO_OFF_SAMPLES) {
           neuroScheduleSample = 0;
           tpnsStep = (uint8_t)((tpnsStep + 1) % 6);
+          if (patSnap == 5) {
+            if (!crSilent && desiredCh != 0) crLastCh = desiredCh;
+            crCycleIdx = (uint8_t)((crCycleIdx + 1) % 5); // 3 active + 2 silent cycles
+          }
         }
-        // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS uses per-nerve ceiling (all capped at 180 us)
+        // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS/CR uses per-nerve ceiling (all capped at 180 us)
         int chMaxUs;
         if (patSnap == 0) {
           chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
@@ -1911,8 +2238,9 @@ void vControlTask(void *pvParameters) {
           chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
         }
         int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
-        rawTrigger = !switchedThisTick && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
-        activePulseWidth = constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+        rawTrigger = !switchedThisTick && !crSilent && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
+        int rampedUs = (inOnWindow && !crSilent) ? applyBurstRamp(scaledChMaxUs, curSampleInOn) : MIN_PULSE_US;
+        activePulseWidth = constrain(rampedUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
       }
     } else {
       // ---- FES mode: phase-locked tremor-synchronised burst (MED channel) ----
@@ -1935,7 +2263,16 @@ void vControlTask(void *pvParameters) {
     }
 
     uint8_t neuroHzSnap = (uint8_t)constrain((int)neuroFreqHz, NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
-    uint32_t nextPeriod = (modeSnap && patSnap != 4) ? jitteredPeriodTicks(neuroHzSnap) : FES_PERIOD_TICKS;
+    uint32_t nextPeriod;
+    if (modeSnap && patSnap == 6) {
+      nextPeriod = stochasticPeriodTicks(); // 25..200 ms Poisson-like SR intervals
+    } else if (modeSnap && (patSnap == 4 || patSnap == 7)) {
+      nextPeriod = FES_PERIOD_TICKS; // 25 ms (40 Hz max) for phase-gated & TAPS alternating bursts
+    } else if (modeSnap) {
+      nextPeriod = jitteredPeriodTicks(neuroHzSnap);
+    } else {
+      nextPeriod = FES_PERIOD_TICKS;
+    }
     uint16_t clampedPulseUs = (uint16_t)constrain(activePulseWidth, MIN_PULSE_US, MAX_PULSE_CEILING);
     bool triggerActive = false;
     portENTER_CRITICAL(&timerMux);
@@ -1987,7 +2324,9 @@ void vControlTask(void *pvParameters) {
 
     if (xSemaphoreTake(telemetryMutex, 0) == pdTRUE) {
       telemetryData.tremorAcc = x;
-      telemetryData.trackedHz = (modeSnap && patSnap != 4) ? (float)neuroHzSnap : (integrator / (2.0f * PI));
+      telemetryData.trackedHz = (modeSnap && patSnap == 7)
+        ? constrain((float)calPeakHz, 3.5f, 6.25f)
+        : ((modeSnap && patSnap != 4) ? (float)neuroHzSnap : activeHz);
       telemetryData.locked = isLocked;
       telemetryData.emdMs = tau_emd * 1000.0f;
       telemetryData.intensityLimitUs = max_pulse_us;
@@ -2183,6 +2522,8 @@ void vTelemetryTask(void *pvParameters) {
         prefs.putUInt("neuromod", neuromodMode);
         prefs.putUInt("neuro_freq", neuroFreqHz);
         prefs.putUInt("jitter", jitterEnabled);
+        prefs.putUInt("ramp", rampEnabled);
+        prefs.putUInt("track", trackerMode);
         prefs.putUInt("adapt", adaptEnabled);
         prefs.putUInt("adapt_s", adaptIntervalSec);
         prefs.putInt("np0", nerveMaxPulseUs[0]);
@@ -2263,6 +2604,15 @@ void vTelemetryTask(void *pvParameters) {
                  "{\"event\":\"CAL_DONE\",\"deviceId\":\"%s\",\"peakHz\":%.2f,\"bandPwr\":%.2f,\"neuroHz\":%d}",
                  deviceIdHex, (float)calPeakHz, (float)calBaselinePower, (int)neuroFreqHz);
         bleNotify(calJson);
+      }
+      if (prcDoneNotifyPending) {
+        prcDoneNotifyPending = false;
+        float redPct = (prcWorstPwr > 1e-4f) ? (((float)prcWorstPwr - (float)prcBestPwr) / (float)prcWorstPwr) * 100.0f : 0.0f;
+        char prcJson[168];
+        snprintf(prcJson, sizeof(prcJson),
+                 "{\"event\":\"PRC_DONE\",\"bestDeg\":%u,\"bestPwr\":%.2f,\"worstDeg\":%u,\"worstPwr\":%.2f,\"reductionPct\":%.0f}",
+                 (unsigned)prcBestDeg, (float)prcBestPwr, (unsigned)prcWorstDeg, (float)prcWorstPwr, redPct);
+        bleNotify(prcJson);
       }
       if (openLeadNotifyPending) {
         openLeadNotifyPending = false;
@@ -2530,6 +2880,8 @@ void setup() {
   max_pulse_us = constrain(prefs.getInt("max_pulse", 100), MIN_PULSE_US, bootCeil);
   neuroFreqHz = (uint8_t)constrain((int)prefs.getUInt("neuro_freq", NEURO_FREQ_DEFAULT_HZ), NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
   jitterEnabled = prefs.getUInt("jitter", 0) ? 1 : 0;
+  rampEnabled = prefs.getUInt("ramp", 0) ? 1 : 0;
+  trackerMode = (uint8_t)constrain((int)prefs.getUInt("track", 0), 0, 2);
   adaptEnabled = prefs.getUInt("adapt", 0) ? 1 : 0;
   adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 60, 600);
   int nerveDef = min((int)max_pulse_us, NEURO_MAX_PULSE_CEILING);
@@ -2537,7 +2889,7 @@ void setup() {
   nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[2] = constrain(prefs.getInt("np2", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   fesPhaseDeg = (uint16_t)(prefs.getUInt("fes_phase", 270) % 360);
-  uint8_t loadedPat = (uint8_t)constrain((int)prefs.getUInt("tpns_pat", 0), 0, 4);
+  uint8_t loadedPat = (uint8_t)constrain((int)prefs.getUInt("tpns_pat", 0), 0, 7);
   tpnsPattern = (loadedPat == 1) ? 0 : loadedPat;
   calBaselinePower = constrain(prefs.getFloat("cal_base", 0.8f), 0.25f, 10.0f);
   targetCurrentMa = constrain(prefs.getFloat("curr_ma", 8.0f), CURR_MIN_MA, CURR_MAX_MA);

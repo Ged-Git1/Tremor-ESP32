@@ -1010,6 +1010,11 @@
               <button id="tpns3Btn" disabled>3-Ch Rotate</button>
               <button id="tpnsPhaseBtn" disabled>Phase Alt</button>
             </div>
+            <div class="btn-row-tight">
+              <button id="tpnsCrBtn" disabled>CR 3-Ch</button>
+              <button id="tpnsSrBtn" disabled>SR Noise</button>
+              <button id="tpnsTapsBtn" disabled>TAPS Alt</button>
+            </div>
           </div>
 
           <div class="sub-label">Manual Bench MUX Override</div>
@@ -1044,12 +1049,21 @@
 
           <div class="btn-row">
             <button id="jitterBtn" disabled>Jitter: OFF</button>
+            <button id="rampBtn" disabled>Ramp: OFF</button>
             <button id="adaptBtn" disabled>Adapt: OFF</button>
+          </div>
+
+          <div class="sub-label">Tremor Tracker Model</div>
+          <div class="btn-row-tight">
+            <button class="track-btn" data-track="SPLL" disabled>SPLL</button>
+            <button class="track-btn" data-track="GYRO" disabled>GYRO</button>
+            <button class="track-btn" data-track="BMFLC" disabled>BMFLC</button>
           </div>
 
           <div class="btn-row">
             <button id="calBtn" class="btn-outline btn-sm" disabled>Calibrate (10s FFT)</button>
-            <button id="sumBtn" class="btn-outline btn-sm" disabled>Summary (GET_SUM)</button>
+            <button id="prcBtn" class="btn-outline btn-sm" disabled>Auto Phase (32s)</button>
+            <button id="sumBtn" class="btn-outline btn-sm" disabled>Summary</button>
           </div>
 
           <div id="perNerveSection" class="stack-sm hidden">
@@ -1190,14 +1204,14 @@
                 <span class="guide-name">FES — Functional Electrical Stimulation</span>
                 <span class="guide-badge cyan">1-Ch MED</span>
               </div>
-              <p class="guide-desc">Tremor-phase-locked stimulation on the Median nerve. Uses the SPLL tracker to fire in sync with your tremor cycle to counteract motion. Uses <strong>EMD Delay</strong> and <strong>Phase Offset</strong>; Frequency and Jitter do not apply.</p>
+              <p class="guide-desc">Tremor-phase-locked stimulation on the Median nerve. Uses your selected <strong>SPLL / GYRO / BMFLC</strong> tracker to fire in sync with your tremor cycle to counteract motion. Uses <strong>EMD Delay</strong>, <strong>Phase Offset</strong>, and optional <strong>Auto Phase (32 s)</strong>; Frequency, Jitter, and Ramp do not apply.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
                 <span class="guide-name">NEURO — Rhythmic Neuromodulation</span>
                 <span class="guide-badge amber">1-Ch MED</span>
               </div>
-              <p class="guide-desc">Neupulse-style single-channel median-nerve entrainment. Fires a steady <strong>5–20 Hz</strong> train (default 10 Hz) on a <strong>1 s ON / 2 s OFF</strong> duty cycle with optional Jitter. EMD Delay and Phase Offset are hidden.</p>
+              <p class="guide-desc">Neupulse-style single-channel median-nerve entrainment. Fires a steady <strong>5–20 Hz</strong> train (default 10 Hz) on a <strong>1 s ON / 2 s OFF</strong> duty cycle with optional <strong>Jitter</strong> and <strong>Ramp</strong> (250 ms fade-in/out). EMD Delay and Phase Offset are hidden.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1206,9 +1220,12 @@
               </div>
               <p class="guide-desc">Uses the PhotoMOS mux board to distribute stimulation across wrist nerves (shown only on TPNS-capable firmware). Remembers your last chosen sub-pattern when switching back from FES or NEURO:</p>
               <p class="guide-desc" style="margin-top:6px;">
-                • <strong>2-Ch MED↔RAD:</strong> Alternates Median and Radial nerves each 3 s burst cycle (Frequency + Jitter).<br>
+                • <strong>2-Ch MED↔RAD:</strong> Alternates Median and Radial nerves each 3 s burst cycle (Frequency, Jitter, Ramp).<br>
                 • <strong>3-Ch Rotate:</strong> Cycles Median → Radial → Ulnar each 3 s burst cycle (enables ULN ceiling).<br>
-                • <strong>Phase Alt:</strong> Tremor-phase-gated alternation between Median (phase) and Radial (phase + 180°), gated off above <strong>8 Hz</strong>. Uses EMD Delay and Phase Offset; Jitter is N/A.
+                • <strong>Phase Alt:</strong> Tremor-phase-gated alternation between Median (phase) and Radial (phase + 180°), gated off above <strong>8 Hz</strong>. Uses EMD Delay, Phase Offset, and Auto Phase (32 s); Jitter &amp; Ramp are N/A.<br>
+                • <strong>CR 3-Ch:</strong> Randomized Coordinated Reset across all 3 nerves (3 ON / 2 silent reset cycles; enables ULN, Jitter &amp; Ramp).<br>
+                • <strong>SR Noise:</strong> Gentle continuous random-interval sub-motor pulses on MED (≤ 60 µs, ≥ 25 ms).<br>
+                • <strong>TAPS Alt:</strong> Alternates MED ↔ RAD bursts at your calibrated tremor rate (40 Hz max).
               </p>
             </div>
           </div>
@@ -1246,7 +1263,7 @@
                 <span class="guide-name">Neuromodulation Frequency</span>
                 <span class="guide-badge amber">5–20 Hz</span>
               </div>
-              <p class="guide-desc">Pulse repetition rate during the 1 s ON burst (default <strong>10 Hz</strong>). Active in <strong>NEURO</strong>, <strong>TPNS 2-Ch</strong>, and <strong>TPNS 3-Ch</strong>.</p>
+              <p class="guide-desc">Pulse repetition rate during the 1 s ON burst (default <strong>10 Hz</strong>). Active in <strong>NEURO</strong>, <strong>TPNS 2-Ch</strong>, <strong>TPNS 3-Ch</strong>, and <strong>CR 3-Ch</strong>.</p>
             </div>
           </div>
         </section>
@@ -1265,7 +1282,7 @@
                 <span class="guide-name">Jitter</span>
                 <span class="guide-badge amber">±35% interval</span>
               </div>
-              <p class="guide-desc">Randomizes inter-pulse spacing (always obeying the <strong>≥ 25 ms / 40 Hz max</strong> safety floor) to reduce nerve habituation. Disabled (<strong>N/A</strong>) in phase-locked modes (<strong>FES</strong> and <strong>Phase Alt</strong>).</p>
+              <p class="guide-desc">Randomizes inter-pulse spacing (always obeying the <strong>≥ 25 ms / 40 Hz max</strong> safety floor) to reduce nerve habituation. Disabled (<strong>N/A</strong>) in <strong>FES</strong>, <strong>Phase Alt</strong>, <strong>SR Noise</strong>, and <strong>TAPS Alt</strong>.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1279,14 +1296,14 @@
                 <span class="guide-name">Per-Nerve Comfort Ceilings</span>
                 <span class="guide-badge muted">MED / RAD / ULN</span>
               </div>
-              <p class="guide-desc">Independent pulse-width limits (20–180 µs) for each nerve channel in TPNS mode. <strong>Ulnar (ULN)</strong> is enabled only in <strong>3-Ch Rotate</strong> (or when manual bench MUX is set to ULN).</p>
+              <p class="guide-desc">Independent pulse-width limits (20–180 µs) for each nerve channel in TPNS mode. <strong>Ulnar (ULN)</strong> is enabled in <strong>3-Ch Rotate</strong> and <strong>CR 3-Ch</strong> (or when manual bench MUX is set to ULN).</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
                 <span class="guide-name">Calibrate (10s FFT) &amp; Summary</span>
                 <span class="guide-badge cyan">Diagnostics</span>
               </div>
-              <p class="guide-desc"><strong>Calibrate</strong> pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the SPLL. <strong>Summary</strong> saves session stats (level 0–4, active seconds, average/peak power) to Daily Trends.</p>
+              <p class="guide-desc"><strong>Calibrate</strong> pauses output for 10 s while measuring dominant tremor frequency (4–12 Hz) via Goertzel DFT to seed the tracker and set the <strong>TAPS Alt</strong> rate. <strong>Summary</strong> saves session stats (level 0–4, active seconds, average/peak power) to Daily Trends.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1294,6 +1311,20 @@
                 <span class="guide-badge muted">Bench Test</span>
               </div>
               <p class="guide-desc">Forces a fixed PhotoMOS relay channel (<strong>MED / RAD / ULN / OFF</strong>) for bench verification. Keep on <strong>AUTO</strong> during normal therapy.</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Burst Ramp &amp; Research Patterns</span>
+                <span class="guide-badge cyan">Prototype</span>
+              </div>
+              <p class="guide-desc"><strong>Ramp</strong> adds a smooth 250 ms trapezoidal fade-in/out on NEURO/TPNS bursts. <strong>CR 3-Ch</strong> runs randomized Coordinated Reset (3 ON / 2 silent reset cycles). <strong>SR Noise</strong> delivers gentle random-interval sub-motor pulses (≤ 60 µs, ≥ 25 ms). <strong>TAPS Alt</strong> alternates MED ↔ RAD bursts at your calibrated tremor rate (40 Hz max).</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">Tracker Models &amp; Auto Phase (PRC)</span>
+                <span class="guide-badge amber">SPLL / GYRO / BMFLC</span>
+              </div>
+              <p class="guide-desc"><strong>SPLL</strong> tracks linear accel; <strong>GYRO</strong> fuses 6-axis rotational tremor; <strong>BMFLC</strong> runs a 17-bin multi-tone adaptive tracker for faster phase lock. <strong>Auto Phase (32 s)</strong> sweeps 0°–315° in 45° steps in FES/Phase Alt to auto-select the lowest-tremor phase.</p>
             </div>
           </div>
         </section>
@@ -1554,6 +1585,9 @@
     lastTpnsPattern: 2,
     manualMux: 'AUTO',
     neuroFreqHz: 10,
+    rampOn: false,
+    trackerMode: 'SPLL',
+    prcActive: false,
     targetCurrentMa: 8.0,
     targetHvVolts: 80,
     openLeadGuard: true,
@@ -1674,6 +1708,9 @@
     if (state.tpnsPattern === 2) return 'TPNS2';
     if (state.tpnsPattern === 3) return 'TPNS3';
     if (state.tpnsPattern === 4) return 'TPNS_PHASE';
+    if (state.tpnsPattern === 5) return 'TPNS_CR';
+    if (state.tpnsPattern === 6) return 'TPNS_SR';
+    if (state.tpnsPattern === 7) return 'TPNS_TAPS';
     return 'NEURO';
   }
 
@@ -1681,6 +1718,9 @@
     if (mode === 'TPNS2') return 'TPNS 2-Ch';
     if (mode === 'TPNS3') return 'TPNS 3-Ch';
     if (mode === 'TPNS_PHASE') return 'Phase Alt';
+    if (mode === 'TPNS_CR') return 'CR 3-Ch';
+    if (mode === 'TPNS_SR') return 'SR Noise';
+    if (mode === 'TPNS_TAPS') return 'TAPS Alt';
     if (mode === 'NEURO') return '1-Ch MED';
     return 'FES';
   }
@@ -1716,7 +1756,7 @@
 
   function buildPresetRecallCommands(preset, hwCaps) {
     const caps = hwCaps || { dacPresent: false, adcPresent: false };
-    const mode = ['FES', 'NEURO', 'TPNS2', 'TPNS3', 'TPNS_PHASE'].includes(preset.mode) ? preset.mode : 'FES';
+    const mode = ['FES', 'NEURO', 'TPNS2', 'TPNS3', 'TPNS_PHASE', 'TPNS_CR', 'TPNS_SR', 'TPNS_TAPS'].includes(preset.mode) ? preset.mode : 'FES';
     const maxInt = mode === 'FES' ? MAX_PULSE_FES : MAX_PULSE_NEURO;
     const emd = Math.max(10, Math.min(120, Math.round(preset.emdMs || 45)));
     const freq = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
@@ -1783,9 +1823,15 @@
 
     // Sync local UI state immediately so controls reflect the recalled preset cleanly
     state.manualMux = 'AUTO';
-    const nextPat = preset.mode === 'TPNS2' ? 2 : preset.mode === 'TPNS3' ? 3 : preset.mode === 'TPNS_PHASE' ? 4 : 0;
+    const nextPat = preset.mode === 'TPNS2' ? 2
+      : preset.mode === 'TPNS3' ? 3
+      : preset.mode === 'TPNS_PHASE' ? 4
+      : preset.mode === 'TPNS_CR' ? 5
+      : preset.mode === 'TPNS_SR' ? 6
+      : preset.mode === 'TPNS_TAPS' ? 7
+      : 0;
     state.tpnsPattern = nextPat;
-    if (nextPat >= 2 && nextPat <= 4) state.lastTpnsPattern = nextPat;
+    if (nextPat >= 2 && nextPat <= 7) state.lastTpnsPattern = nextPat;
     state.neuroFreqHz = Math.max(5, Math.min(20, Math.round(preset.neuroFreqHz || 10)));
     state.fesPhaseDeg = ((Math.round(preset.fesPhaseDeg || 0) % 360) + 360) % 360;
     if (preset.nerveUs) {
@@ -2015,6 +2061,14 @@
           renderAlerts();
           return;
         }
+        if (obj.event === 'PRC_DONE') {
+          state.prcActive = false;
+          if (obj.bestDeg !== undefined) state.fesPhaseDeg = Number(obj.bestDeg);
+          setFeedback(`Auto Phase complete: best ${obj.bestDeg}° (pwr ${Number(obj.bestPwr || 0).toFixed(2)}, −${Number(obj.reductionPct || 0).toFixed(0)}%)`);
+          renderTuning();
+          renderLiveUpdate();
+          return;
+        }
         if (obj.sum === 1) {
           const entry = {
             timestampMs: Date.now(),
@@ -2038,6 +2092,12 @@
         if (obj.intensityUs !== undefined && typeof obj.intensityUs === 'number') state.latest.intensityLimitUs = obj.intensityUs;
         if (obj.emdMs !== undefined && typeof obj.emdMs === 'number') state.latest.emdMs = obj.emdMs;
         if (obj.jitter !== undefined) state.latest.jitterOn = Number(obj.jitter) === 1;
+        if (obj.ramp !== undefined) state.rampOn = Number(obj.ramp) === 1;
+        if (obj.track) state.trackerMode = String(obj.track).toUpperCase();
+        if (obj.prc !== undefined) {
+          if (obj.prc === 'STARTED' || obj.prc === 1) state.prcActive = true;
+          else if (obj.prc === 'ABORTED' || obj.prc === 0) state.prcActive = false;
+        }
         if (obj.adapt !== undefined) state.latest.adaptOn = Number(obj.adapt) === 1;
         if (obj.dac !== undefined) state.latest.dacPresent = Number(obj.dac) === 1;
         if (obj.adc !== undefined) state.latest.adcPresent = Number(obj.adc) === 1;
@@ -2045,7 +2105,7 @@
         if (obj.tpnsPat !== undefined) {
           const pat = Number(obj.tpnsPat);
           state.tpnsPattern = pat;
-          if (pat === 2 || pat === 3 || pat === 4) state.lastTpnsPattern = pat;
+          if (pat >= 2 && pat <= 7) state.lastTpnsPattern = pat;
         }
         if (obj.neuroHz !== undefined) state.neuroFreqHz = Number(obj.neuroHz);
         if (obj.currMa !== undefined) state.targetCurrentMa = Number(obj.currMa);
@@ -2398,6 +2458,9 @@
     if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
     if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
     if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
+    if (cmd === 'MODE,TPNS_CR') { ds.neuromod = true; ds.tpnsPat = 5; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":5}'); return; }
+    if (cmd === 'MODE,TPNS_SR') { ds.neuromod = true; ds.tpnsPat = 6; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":6}'); return; }
+    if (cmd === 'MODE,TPNS_TAPS') { ds.neuromod = true; ds.tpnsPat = 7; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":7}'); return; }
     if (cmd.startsWith('MUX,')) {
       const m = cmd.slice(4);
       if (m === 'AUTO') { state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"state":"MUX AUTO"}'); }
@@ -2423,6 +2486,25 @@
     if (cmd === 'JITTER,TOGGLE') { ds.jitter = !ds.jitter; handleIncomingLine(`{"ok":1,"jitter":${ds.jitter ? 1 : 0}}`); return; }
     if (cmd === 'JITTER,1' || cmd === 'JITTER,ON') { ds.jitter = true; handleIncomingLine('{"ok":1,"jitter":1}'); return; }
     if (cmd === 'JITTER,0' || cmd === 'JITTER,OFF') { ds.jitter = false; handleIncomingLine('{"ok":1,"jitter":0}'); return; }
+    if (cmd === 'RAMP,TOGGLE') { ds.ramp = !ds.ramp; handleIncomingLine(`{"ok":1,"ramp":${ds.ramp ? 1 : 0}}`); return; }
+    if (cmd === 'RAMP,1' || cmd === 'RAMP,ON') { ds.ramp = true; handleIncomingLine('{"ok":1,"ramp":1}'); return; }
+    if (cmd === 'RAMP,0' || cmd === 'RAMP,OFF') { ds.ramp = false; handleIncomingLine('{"ok":1,"ramp":0}'); return; }
+    if (cmd.startsWith('TRACK,')) {
+      const m = cmd.slice(6).toUpperCase();
+      if (['SPLL', 'GYRO', 'BMFLC'].includes(m)) { ds.track = m; handleIncomingLine(`{"ok":1,"track":"${m}"}`); }
+      return;
+    }
+    if (cmd === 'PRC') {
+      handleIncomingLine('{"ok":1,"prc":"STARTED","sec":32,"angles":8}');
+      setTimeout(() => {
+        if (state.demoMode && state.prcActive) {
+          ds.phaseDeg = 225;
+          handleIncomingLine('{"event":"PRC_DONE","bestDeg":225,"bestPwr":0.41,"worstDeg":45,"worstPwr":1.12,"reductionPct":63}');
+        }
+      }, 1500);
+      return;
+    }
+    if (cmd === 'PRC_ABORT') { handleIncomingLine(`{"ok":1,"prc":"ABORTED","phaseDeg":${ds.phaseDeg}}`); return; }
     if (cmd === 'ADAPT,TOGGLE') { ds.adapt = !ds.adapt; handleIncomingLine(`{"ok":1,"adapt":${ds.adapt ? 1 : 0}}`); return; }
     if (cmd === 'ADAPT,1' || cmd === 'ADAPT,ON') { ds.adapt = true; handleIncomingLine('{"ok":1,"adapt":1}'); return; }
     if (cmd === 'ADAPT,0' || cmd === 'ADAPT,OFF') { ds.adapt = false; handleIncomingLine('{"ok":1,"adapt":0}'); return; }
@@ -2451,7 +2533,7 @@
         emdMs: ds.emdMs, intensityUs: ds.intensityUs, neuroHz: ds.neuroHz,
         phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat,
         medUs: state.nerveUs.MED, radUs: state.nerveUs.RAD, ulnUs: state.nerveUs.ULN,
-        jitter: ds.jitter ? 1 : 0, adapt: ds.adapt ? 1 : 0,
+        jitter: ds.jitter ? 1 : 0, ramp: ds.ramp ? 1 : 0, track: ds.track || 'SPLL', prc: state.prcActive ? 1 : 0, adapt: ds.adapt ? 1 : 0,
         dac: 1, adc: 1, currMa: ds.currMa, targetHv: ds.targetHv,
         openLeadGuard: ds.openLeadGuard ? 1 : 0
       }));
@@ -2526,14 +2608,14 @@
     // Controls enablement
     ['pauseBtn', 'suspendBtn', 'modeFesBtn', 'modeNeuroBtn', 'modeTpnsBtn', 'intSlider', 'intIncBtn', 'intDecBtn',
      'emdSlider', 'emdIncBtn', 'emdDecBtn', 'freqSlider', 'freqIncBtn', 'freqDecBtn',
-     'tpns2Btn', 'tpns3Btn', 'tpnsPhaseBtn', 'phaseSlider', 'phaseIncBtn', 'phaseDecBtn',
-     'jitterBtn', 'adaptBtn', 'calBtn', 'sumBtn', 'medSlider', 'radSlider', 'ulnSlider',
+     'tpns2Btn', 'tpns3Btn', 'tpnsPhaseBtn', 'tpnsCrBtn', 'tpnsSrBtn', 'tpnsTapsBtn', 'phaseSlider', 'phaseIncBtn', 'phaseDecBtn',
+     'jitterBtn', 'rampBtn', 'adaptBtn', 'calBtn', 'prcBtn', 'sumBtn', 'medSlider', 'radSlider', 'ulnSlider',
      'currSlider', 'currIncBtn', 'currDecBtn', 'hvSlider', 'hvIncBtn', 'hvDecBtn',
      'openLeadBtn', 'cmdInput', 'cmdSendBtn'].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = !connected;
     });
-    document.querySelectorAll('.mux-btn, .phase-preset, .nerve-inc, .nerve-dec, .quick-cmd').forEach((b) => {
+    document.querySelectorAll('.mux-btn, .phase-preset, .track-btn, .nerve-inc, .nerve-dec, .quick-cmd').forEach((b) => {
       b.disabled = !connected;
     });
 
@@ -2744,10 +2826,11 @@
     $('suspendBtn').disabled = !connected || l.suspended || l.fault;
     // Top-level therapy mode derivation & 3-way selector (FES | NEURO | TPNS)
     const isTpnsCapable = state.demoMode || /TPNS|V8\.[456]/i.test(state.fw) || l.muxCh > 0 || l.jitterOn || l.adaptOn;
-    const isTpnsMode = l.neuromodMode && (state.tpnsPattern === 2 || state.tpnsPattern === 3 || state.tpnsPattern === 4);
+    const isTpnsMode = l.neuromodMode && state.tpnsPattern >= 2 && state.tpnsPattern <= 7;
     const isNeuroMode = l.neuromodMode && !isTpnsMode;
     const isPhaseMode = !l.neuromodMode || state.tpnsPattern === 4;
-    const isJitterRelevant = l.neuromodMode && state.tpnsPattern !== 4;
+    const isJitterRelevant = l.neuromodMode && ![4, 6, 7].includes(state.tpnsPattern);
+    const isRampRelevant = l.neuromodMode && [0, 2, 3, 5].includes(state.tpnsPattern);
 
     $('modeTpnsBtn').classList.toggle('hidden', !isTpnsCapable);
     $('modeFesBtn').className = (!l.neuromodMode && connected) ? 'btn-teal' : 'btn-outline';
@@ -2776,12 +2859,27 @@
       $('tpns2Btn').className = (isTpnsMode && state.tpnsPattern === 2) ? 'btn-teal' : '';
       $('tpns3Btn').className = (isTpnsMode && state.tpnsPattern === 3) ? 'btn-teal' : '';
       $('tpnsPhaseBtn').className = (isTpnsMode && state.tpnsPattern === 4) ? 'btn-teal' : '';
+      $('tpnsCrBtn').className = (isTpnsMode && state.tpnsPattern === 5) ? 'btn-teal' : '';
+      $('tpnsSrBtn').className = (isTpnsMode && state.tpnsPattern === 6) ? 'btn-teal' : '';
+      $('tpnsTapsBtn').className = (isTpnsMode && state.tpnsPattern === 7) ? 'btn-teal' : '';
 
       $('phaseSection').classList.toggle('hidden', !isPhaseMode);
 
       $('jitterBtn').disabled = !connected || !isJitterRelevant;
       $('jitterBtn').textContent = isJitterRelevant ? (l.jitterOn ? 'Jitter: ON' : 'Jitter: OFF') : 'Jitter: N/A';
       $('jitterBtn').className = (isJitterRelevant && l.jitterOn) ? 'btn-teal' : '';
+
+      $('rampBtn').disabled = !connected || !isRampRelevant;
+      $('rampBtn').textContent = isRampRelevant ? (state.rampOn ? 'Ramp: ON' : 'Ramp: OFF') : 'Ramp: N/A';
+      $('rampBtn').className = (isRampRelevant && state.rampOn) ? 'btn-teal' : '';
+
+      document.querySelectorAll('.track-btn').forEach((b) => {
+        b.className = b.dataset.track === state.trackerMode ? 'track-btn btn-teal' : 'track-btn';
+      });
+
+      $('prcBtn').disabled = !connected || (!isPhaseMode && !state.prcActive);
+      $('prcBtn').textContent = state.prcActive ? 'Abort PRC' : 'Auto Phase (32s)';
+      $('prcBtn').className = state.prcActive ? 'btn-paused btn-sm' : 'btn-outline btn-sm';
 
       $('adaptBtn').textContent = l.adaptOn ? 'Adapt: ON' : 'Adapt: OFF';
       $('adaptBtn').className = l.adaptOn ? 'btn-teal' : '';
@@ -2796,15 +2894,16 @@
             b.disabled = !en;
           });
         };
+        const ulnRelevant = state.tpnsPattern === 3 || state.tpnsPattern === 5;
         const medEn = connected && (isTpnsMode || state.manualMux === 'MED');
-        const radEn = connected && (isTpnsMode || state.manualMux === 'RAD');
-        const ulnEn = connected && ((isTpnsMode && state.tpnsPattern === 3) || state.manualMux === 'ULN');
+        const radEn = connected && ((isTpnsMode && state.tpnsPattern !== 6) || state.manualMux === 'RAD');
+        const ulnEn = connected && ((isTpnsMode && ulnRelevant) || state.manualMux === 'ULN');
         setNerveEnabled('MED', 'medRow', 'medSlider', medEn);
         setNerveEnabled('RAD', 'radRow', 'radSlider', radEn);
         setNerveEnabled('ULN', 'ulnRow', 'ulnSlider', ulnEn);
-        $('ulnLabel').textContent = (state.tpnsPattern === 3 || state.manualMux === 'ULN')
+        $('ulnLabel').textContent = (ulnRelevant || state.manualMux === 'ULN')
           ? 'Ulnar (ULN)'
-          : 'Ulnar (ULN • 3-Ch only)';
+          : 'Ulnar (ULN • 3-Ch/CR only)';
       }
     }
 
@@ -3224,12 +3323,25 @@
   $('tpns2Btn').onclick = () => { state.tpnsPattern = 2; state.lastTpnsPattern = 2; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS2'); renderLiveUpdate(); };
   $('tpns3Btn').onclick = () => { state.tpnsPattern = 3; state.lastTpnsPattern = 3; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS3'); renderLiveUpdate(); };
   $('tpnsPhaseBtn').onclick = () => { state.tpnsPattern = 4; state.lastTpnsPattern = 4; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS_PHASE'); renderLiveUpdate(); };
+  $('tpnsCrBtn').onclick = () => { state.tpnsPattern = 5; state.lastTpnsPattern = 5; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS_CR'); renderLiveUpdate(); };
+  $('tpnsSrBtn').onclick = () => { state.tpnsPattern = 6; state.lastTpnsPattern = 6; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS_SR'); renderLiveUpdate(); };
+  $('tpnsTapsBtn').onclick = () => { state.tpnsPattern = 7; state.lastTpnsPattern = 7; state.manualMux = 'AUTO'; sendCommand('MODE,TPNS_TAPS'); renderLiveUpdate(); };
   $('jitterBtn').onclick = () => sendCommand('JITTER,TOGGLE');
+  $('rampBtn').onclick = () => sendCommand('RAMP,TOGGLE');
   $('adaptBtn').onclick = () => sendCommand('ADAPT,TOGGLE');
   $('calBtn').onclick = () => sendCommand('CAL');
+  $('prcBtn').onclick = () => sendCommand(state.prcActive ? 'PRC_ABORT' : 'PRC');
   $('sumBtn').onclick = () => sendCommand('GET_SUM');
   $('trendSyncBtn').onclick = () => sendCommand('GET_SUM');
   $('trendRateBtn').onclick = openComfortModal;
+
+  document.querySelectorAll('.track-btn').forEach((b) => {
+    b.onclick = () => {
+      state.trackerMode = b.dataset.track;
+      sendCommand(`TRACK,${b.dataset.track}`);
+      renderLiveUpdate();
+    };
+  });
 
   document.querySelectorAll('.mux-btn').forEach((b) => {
     b.onclick = () => {

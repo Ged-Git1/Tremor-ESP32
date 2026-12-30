@@ -28,6 +28,9 @@ data class TremorPreset(
         "TPNS2" -> "TPNS2"
         "TPNS3" -> "TPNS3"
         "TPNS_PHASE" -> "PhAlt"
+        "TPNS_CR" -> "CR3"
+        "TPNS_SR" -> "SR"
+        "TPNS_TAPS" -> "TAPS"
         "NEURO" -> "1-Ch MED"
         else -> "FES"
     }
@@ -49,7 +52,7 @@ data class TremorPreset(
      */
     fun buildRecallPackets(dacPresent: Boolean, adcPresent: Boolean): List<String> {
         val safeMode = when (mode) {
-            "FES", "NEURO", "TPNS2", "TPNS3", "TPNS_PHASE" -> mode
+            "FES", "NEURO", "TPNS2", "TPNS3", "TPNS_PHASE", "TPNS_CR", "TPNS_SR", "TPNS_TAPS" -> mode
             else -> "FES"
         }
         val maxInt = if (safeMode == "FES") 500 else 180

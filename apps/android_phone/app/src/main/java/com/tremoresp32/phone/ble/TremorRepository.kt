@@ -475,6 +475,19 @@ object TremorRepository {
                         setMessage("Open-lead detected ($mv mV) — check electrode pads & tap Resume")
                         continue
                     }
+                    if (obj.optString("event") == "PRC_DONE") {
+                        val best = obj.optInt("bestDeg", 270)
+                        val bestPwr = obj.optDouble("bestPwr", 0.0)
+                        val redPct = obj.optDouble("reductionPct", 0.0).toInt()
+                        _uiState.update {
+                            it.copy(
+                                prcActive = false,
+                                fesPhaseDeg = best,
+                                lastMessage = "Auto Phase: best ${best}° (pwr ${"%.2f".format(bestPwr)}, −${redPct}%)"
+                            )
+                        }
+                        continue
+                    }
                     if (obj.optInt("sum", 0) == 1) {
                         val entry = SessionSummaryEntry(
                             timestampMs = System.currentTimeMillis(),
@@ -518,8 +531,15 @@ object TremorRepository {
                             deviceId = reply.deviceId ?: current.deviceId,
                             fesPhaseDeg = reply.phaseDeg ?: current.fesPhaseDeg,
                             tpnsPattern = reply.tpnsPat ?: current.tpnsPattern,
-                            lastTpnsPattern = if (reply.tpnsPat != null && reply.tpnsPat in 2..4) reply.tpnsPat else current.lastTpnsPattern,
+                            lastTpnsPattern = if (reply.tpnsPat != null && reply.tpnsPat in 2..7) reply.tpnsPat else current.lastTpnsPattern,
                             neuroFreqHz = reply.neuroHz ?: current.neuroFreqHz,
+                            rampOn = reply.ramp ?: current.rampOn,
+                            trackerMode = reply.track?.uppercase() ?: current.trackerMode,
+                            prcActive = when (reply.prc?.uppercase()) {
+                                "STARTED" -> true
+                                "ABORTED" -> false
+                                else -> current.prcActive
+                            },
                             medMaxUs = reply.medUs ?: if (reply.ch == 1 && reply.us != null) reply.us else current.medMaxUs,
                             radMaxUs = reply.radUs ?: if (reply.ch == 2 && reply.us != null) reply.us else current.radMaxUs,
                             ulnMaxUs = reply.ulnUs ?: if (reply.ch == 3 && reply.us != null) reply.us else current.ulnMaxUs,

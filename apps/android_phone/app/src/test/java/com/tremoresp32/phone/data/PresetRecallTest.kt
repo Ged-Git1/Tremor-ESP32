@@ -45,5 +45,10 @@ class PresetRecallTest {
         val fesPreset = preset.copy(mode = "FES", intensityUs = 450)
         val fesPackets = fesPreset.buildRecallPackets(dacPresent = false, adcPresent = false)
         assertTrue(fesPackets[1].startsWith("INT,450;"))
+
+        val crPreset = preset.copy(mode = "TPNS_CR", intensityUs = 200, ulnUs = 150)
+        val crPackets = crPreset.buildRecallPackets(dacPresent = false, adcPresent = false)
+        assertTrue(crPackets[0].startsWith("MODE,TPNS_CR;"))
+        assertEquals("INT,180;INT_CH,MED,180;INT_CH,RAD,180;INT_CH,ULN,150", crPackets[1])
     }
 }
