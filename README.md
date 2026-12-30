@@ -12,6 +12,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 
 ### Quick Downloads & Live Web App
 - **Latest Release Binaries (`v8.6.0-tpns` — ESP32 `.bin`, Android Phone APK, Wear OS APK, `SHA256SUMS.txt`):** https://github.com/Ged-Git1/Tremor-ESP32/releases/tag/v8.6.0-tpns
+- **Modes & Options Guide (reasoning, benefits & trade-offs):** [`docs/modes_and_options_guide.md`](docs/modes_and_options_guide.md)
 - **Zero-Install Web Bluetooth App (Windows & macOS — Chrome, Edge, Brave):** https://ged-git1.github.io/Tremor-ESP32/apps/web_tremor/
 
 ---
@@ -39,6 +40,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 │   └── web_tremor/               # "Tremor Control" — Zero-install Web Bluetooth (Windows & macOS)
 └── docs/
     ├── images/                   # Illustrated FES & Neuromodulation electrode placement diagrams
+    ├── modes_and_options_guide.md # Reasoning, benefits & trade-offs for every mode and option
     ├── developments.md           # Research-derived roadmap & implementation status
     ├── v6_engineering_guide.md
     ├── v6_revB_build_guide.md
