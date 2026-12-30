@@ -55,5 +55,9 @@ A two-board stacked KiCad 10 hardware revision using **`2.54 mm` THT pin headers
 4. **Input decoupling:** `C1` (`22 µF`) sits directly beside `L2` on Board B.
 5. **USB-C isolation warning:** Never connect electrodes while USB-C is plugged in.
 
+## 3D Printable TPU Enclosure (`enclosure/`)
+- **Enclosure & Pixel-Style Watch Strap:** [enclosure/README.md](enclosure/README.md) (`Case_And_Pixel_Strap_TPU.stl`, `PCB_Carrier_Shelf.stl`, `Top_Lid_TPU.stl`, plus parametric `.f3d` and `.step` CAD files — sized for Rev E stacked PCBs + `52 × 34 × 10 mm` `2000 mAh` LiPo, with external access only for the `3× 2.5 mm` jacks and `SW_PWR` power button).
+- **JLCPCB Manufacturing Package:** [jlcpcb/JLCPCB_ORDER_NOTES.md](jlcpcb/JLCPCB_ORDER_NOTES.md)
+
 ## Next Step Before Fabrication
 Both boards pass placement, courtyard, and schematic PDF checks with **`0` overlaps / `0` placement errors**. Open each `.kicad_pcb` in KiCad PCBNew (or Freerouting) to route the signal traces, re-run DRC, and export Gerbers/BOM/CPL.
