@@ -2317,6 +2317,26 @@
     a.remove();
   }
 
+  function applyDemoRamp(targetUs, posInOnSec, rampOn) {
+    if (!rampOn || targetUs <= 20) return targetUs;
+    const dist = Math.min(posInOnSec, 1.0 - posInOnSec);
+    if (dist <= 0) return 20;
+    if (dist >= 0.25) return targetUs;
+    return Math.max(20, Math.min(targetUs, Math.round(20 + (targetUs - 20) * (dist / 0.25))));
+  }
+
+  function shuffleCrOrder(lastCh) {
+    const order = [1, 2, 3];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+    }
+    if (order[0] === lastCh) {
+      const tmp = order[0]; order[0] = order[1]; order[1] = tmp;
+    }
+    return order;
+  }
+
   // ---- Built-in Demo Mode (20 Hz Simulator for previewing without hardware) ----
   function startDemo() {
     if (state.conn === 'CONNECTED') disconnectBle();
@@ -2330,13 +2350,19 @@
     state.samples = [];
     demoState = {
       t: 0, emdMs: 45, intensityUs: 180, neuroHz: 10, phaseDeg: 270, tpnsPat: 0,
-      neuromod: false, paused: false, suspended: false, jitter: true, adapt: true,
+      neuromod: false, paused: false, suspended: false, jitter: true, ramp: false,
+      track: 'SPLL', calHz: 5.75, adapt: true,
+      crOrder: [1, 2, 3], crCycle: 0, crLastCh: 0, crSlotIdx: -1,
+      tapsTick: 0, tapsSide: 0,
       remSec: 900, currMa: 8.0, targetHv: 78, openLeadGuard: true, contactOk: true,
       muxCh: 1, battPct: 86, battMv: 4030, pwrSum: 0, pwrN: 0, pwrPeak: 0, activeSec: 0, pauses: 0
     };
     state.fesPhaseDeg = 270;
     state.tpnsPattern = 0;
     state.lastTpnsPattern = 2;
+    state.rampOn = false;
+    state.trackerMode = 'SPLL';
+    state.prcActive = false;
     state.targetCurrentMa = 8.0;
     state.targetHvVolts = 78;
     state.openLeadGuard = true;
@@ -2362,31 +2388,92 @@
           handleIncomingLine('{"event":"SESSION_TIMEOUT"}');
         }
       }
-      const inBurst = (ds.neuromod && ds.tpnsPat !== 4)
-        ? (active && ((ds.t % 3.0) < 1.0))
-        : (active && (Math.sin(2 * Math.PI * tremorHz * ds.t + (ds.phaseDeg * Math.PI / 180)) > 0.45));
-      if (active && state.manualMux === 'AUTO') {
-        if (!ds.neuromod || ds.tpnsPat === 0) {
-          ds.muxCh = 1;
-        } else if (ds.tpnsPat === 4 && Math.floor(ds.t * 2) % 2 !== (ds.muxCh - 1)) {
-          ds.muxCh = (Math.floor(ds.t * 2) % 2) + 1;
-        } else if (ds.tpnsPat === 2) {
-          ds.muxCh = (Math.floor(ds.t / 3) % 2) + 1;
-        } else if (ds.tpnsPat === 3) {
-          ds.muxCh = (Math.floor(ds.t / 3) % 3) + 1;
+
+      const cycleIdx = Math.floor(ds.t / 3.0);
+      const posInCycle = ds.t % 3.0;
+      const inOnSec = posInCycle < 1.0;
+      let inBurst = false;
+      let activePw = 0;
+      const nerveMaxForCh = (ch) => {
+        const key = ch === 2 ? 'RAD' : ch === 3 ? 'ULN' : 'MED';
+        return Math.max(20, Math.min(MAX_PULSE_NEURO, Number(state.nerveUs[key] || ds.intensityUs)));
+      };
+
+      if (active) {
+        if (!ds.neuromod) {
+          // FES: phase-locked MED bursts
+          if (state.manualMux === 'AUTO') ds.muxCh = 1;
+          inBurst = Math.sin(2 * Math.PI * tremorHz * ds.t + (ds.phaseDeg * Math.PI / 180)) > 0.45;
+          activePw = inBurst ? ds.intensityUs : 0;
+        } else if (ds.tpnsPat === 4) {
+          // Phase Alt: MED (phase) <-> RAD (phase + 180 deg)
+          const half = Math.floor(ds.t * 2) % 2;
+          if (state.manualMux === 'AUTO') ds.muxCh = half + 1;
+          const phaseRad = (ds.phaseDeg + (half ? 180 : 0)) * Math.PI / 180;
+          inBurst = Math.sin(2 * Math.PI * tremorHz * ds.t + phaseRad) > 0.45;
+          activePw = inBurst ? nerveMaxForCh(ds.muxCh) : 0;
+        } else if (ds.tpnsPat === 5) {
+          // CR 3-Ch: Fisher-Yates shuffled 3 ON / 2 silent reset cycles
+          if (cycleIdx !== ds.crSlotIdx) {
+            ds.crSlotIdx = cycleIdx;
+            const mod5 = ds.crCycle % 5;
+            if (mod5 === 0) ds.crOrder = shuffleCrOrder(ds.crLastCh);
+            if (mod5 < 3) {
+              const ch = ds.crOrder[mod5];
+              ds.crLastCh = ch;
+              if (state.manualMux === 'AUTO') ds.muxCh = ch;
+            } else if (state.manualMux === 'AUTO') {
+              ds.muxCh = 0;
+            }
+            ds.crCycle = (ds.crCycle + 1) % 5;
+          }
+          const crSilent = (ds.muxCh === 0 && state.manualMux === 'AUTO');
+          inBurst = !crSilent && inOnSec;
+          activePw = inBurst ? applyDemoRamp(nerveMaxForCh(ds.muxCh), posInCycle, ds.ramp) : 0;
+        } else if (ds.tpnsPat === 6) {
+          // SR Noise: continuous stochastic sub-motor impulses (<= 60 us)
+          if (state.manualMux === 'AUTO') ds.muxCh = 1;
+          inBurst = Math.random() < 0.55;
+          activePw = inBurst ? Math.max(20, Math.min(60, ds.intensityUs)) : 0;
+        } else if (ds.tpnsPat === 7) {
+          // TAPS Alt: rapid MED <-> RAD alternation at ~5 Hz calibrated rate
+          ds.tapsTick++;
+          if (ds.tapsTick >= 2) {
+            ds.tapsTick = 0;
+            ds.tapsSide = ds.tapsSide ? 0 : 1;
+          }
+          if (state.manualMux === 'AUTO') ds.muxCh = ds.tapsSide ? 2 : 1;
+          inBurst = true;
+          activePw = nerveMaxForCh(ds.muxCh);
+        } else {
+          // NEURO (pat 0), TPNS2 (pat 2), TPNS3 (pat 3): 1 s ON / 2 s OFF with optional Ramp
+          if (state.manualMux === 'AUTO') {
+            if (ds.tpnsPat === 2) ds.muxCh = (cycleIdx % 2) + 1;
+            else if (ds.tpnsPat === 3) ds.muxCh = (cycleIdx % 3) + 1;
+            else ds.muxCh = 1;
+          }
+          inBurst = inOnSec && (ds.muxCh !== 0);
+          const baseUs = ds.tpnsPat === 0 ? ds.intensityUs : nerveMaxForCh(ds.muxCh);
+          activePw = inBurst ? applyDemoRamp(baseUs, posInCycle, ds.ramp) : 0;
         }
       }
+
+      const shownHz = (ds.neuromod && ds.tpnsPat === 7)
+        ? ds.calHz
+        : (ds.neuromod && ds.tpnsPat !== 4)
+        ? ds.neuroHz
+        : tremorHz;
       const pwr = 0.85 + 0.35 * Math.sin(ds.t * 0.3);
       ds.pwrSum += pwr; ds.pwrN++;
       if (pwr > ds.pwrPeak) ds.pwrPeak = pwr;
       const csv = [
         tremorAcc.toFixed(2),
-        (ds.neuromod && ds.tpnsPat !== 4 ? ds.neuroHz : tremorHz).toFixed(2),
+        shownHz.toFixed(2),
         1,
         ds.emdMs,
         ds.intensityUs,
         inBurst ? 1 : 0,
-        inBurst ? ds.intensityUs : 0,
+        activePw,
         ds.suspended ? 0.0.toFixed(1) : (ds.targetHv - 0.2).toFixed(1),
         ds.suspended ? 0 : 1,
         0,
@@ -2400,7 +2487,7 @@
         Math.ceil(ds.remSec),
         (38 + 14 * Math.abs(tremorAcc)).toFixed(1),
         pwr.toFixed(2),
-        1,
+        ds.track === 'SPLL' ? 1 : 4,
         ds.suspended || ds.paused ? 0 : ds.muxCh,
         ds.jitter ? 1 : 0,
         ds.adapt ? 1 : 0,
@@ -2423,6 +2510,9 @@
     state.deviceId = '';
     state.fw = '';
     state.tpnsPattern = 0;
+    state.rampOn = false;
+    state.trackerMode = 'SPLL';
+    state.prcActive = false;
     state.otaSupported = false;
     logLine('SYS', 'Demo Mode stopped.');
     setFeedback('Demo Mode stopped.');
@@ -2441,7 +2531,8 @@
   function execDemoToken(cmd, ds) {
     if (cmd === 'PING') { handleIncomingLine('PONG'); return; }
     if (cmd === 'HELP') {
-      handleIncomingLine('CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; PAUSE; SUSPEND; RESUME; EMD,10-120; PHASE,0-359; INT,20-500; FREQ,5-20; CURR,0.5-10; HV,74-80; OPENLEAD,0|1; GET; PING');
+      handleIncomingLine('CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TPNS_CR|TPNS_SR|TPNS_TAPS|TOGGLE; MUX; PAUSE; SUSPEND; RESUME; GET; PING');
+      handleIncomingLine('CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-180; FREQ,5-20; JITTER; RAMP; TRACK; PRC; ADAPT; CAL; GET_SUM; CURR; HV; OPENLEAD');
       return;
     }
     if (cmd === 'PAUSE') { ds.paused = true; ds.pauses++; handleIncomingLine('{"ok":1,"state":"PAUSED"}'); return; }
@@ -2458,9 +2549,9 @@
     if (cmd === 'MODE,TPNS2') { ds.neuromod = true; ds.tpnsPat = 2; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":2}'); return; }
     if (cmd === 'MODE,TPNS3') { ds.neuromod = true; ds.tpnsPat = 3; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":3}'); return; }
     if (cmd === 'MODE,TPNS_PHASE') { ds.neuromod = true; ds.tpnsPat = 4; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":4}'); return; }
-    if (cmd === 'MODE,TPNS_CR') { ds.neuromod = true; ds.tpnsPat = 5; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":5}'); return; }
+    if (cmd === 'MODE,TPNS_CR') { ds.neuromod = true; ds.tpnsPat = 5; ds.intensityUs = 40; ds.crSlotIdx = -1; ds.crCycle = 0; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":5}'); return; }
     if (cmd === 'MODE,TPNS_SR') { ds.neuromod = true; ds.tpnsPat = 6; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":6}'); return; }
-    if (cmd === 'MODE,TPNS_TAPS') { ds.neuromod = true; ds.tpnsPat = 7; ds.intensityUs = 40; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":7}'); return; }
+    if (cmd === 'MODE,TPNS_TAPS') { ds.neuromod = true; ds.tpnsPat = 7; ds.intensityUs = 40; ds.tapsTick = 0; ds.tapsSide = 0; state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"mode":"NEURO","tpnsPat":7}'); return; }
     if (cmd.startsWith('MUX,')) {
       const m = cmd.slice(4);
       if (m === 'AUTO') { state.manualMux = 'AUTO'; handleIncomingLine('{"ok":1,"state":"MUX AUTO"}'); }
@@ -2510,7 +2601,13 @@
     if (cmd === 'ADAPT,0' || cmd === 'ADAPT,OFF') { ds.adapt = false; handleIncomingLine('{"ok":1,"adapt":0}'); return; }
     if (cmd === 'CAL') {
       setFeedback('Running 10s FFT calibration (simulated)…');
-      setTimeout(() => { if (state.demoMode) handleIncomingLine('{"event":"CAL_DONE","deviceId":"DEMO","peakHz":5.75,"bandPwr":0.94,"neuroHz":6}'); }, 900);
+      setTimeout(() => {
+        if (state.demoMode) {
+          ds.calHz = 5.75;
+          ds.neuroHz = 6;
+          handleIncomingLine('{"event":"CAL_DONE","deviceId":"DEMO","peakHz":5.75,"bandPwr":0.94,"neuroHz":6}');
+        }
+      }, 900);
       return;
     }
     if (cmd === 'GET_SUM') {
