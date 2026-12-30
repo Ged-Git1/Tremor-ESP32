@@ -273,6 +273,10 @@ int getSessionRemainingSec() {
   return (int)((rem + 999UL) / 1000UL);
 }
 volatile bool nvsSaveInProgress = false;        // Blocks Core 1 & ISR stimulation during NVS flash writes
+volatile bool nvsSaveRequested = false;         // Core 0 requests Core 1 to release Wire bus before flash write
+volatile bool wireBusy = false;                 // Core 1 owns Wire bus during I2C transactions
+volatile bool imuRecoveryInProgress = false;    // Core 1 is performing bounded I2C bus-clear & BMI270 re-init
+uint8_t imuI2cAddr = BMI2_I2C_PRIM_ADDR;        // Active BMI270 I2C address (0x68 or 0x69)
 volatile float currentHvVolts = 0.0f;           // Volatile for safe cross-task access (Core 0 Safety -> BLE)
 volatile uint32_t controlWatchdogTicks = 0;               // Incremented at 100 kHz in ISR; reset by Core 1 (100 Hz)
 const uint32_t WATCHDOG_TIMEOUT_TICKS = 30000UL / EMS_TICK_US; // 3,000 ticks = 30.0 ms (3x 10 ms control loop)
@@ -1152,8 +1156,8 @@ void __attribute__((noinline, section(".iram1.onEmsTimer"))) onEmsTimer() {
     watchdogExpired = true;
   }
 
-  // 2. Hard Abort Condition: Instantaneous cutoff on fault, disarm, watchdog, or NVS write
-  if (!systemArmed || systemFault || watchdogExpired || nvsSaveInProgress) {
+  // 2. Hard Abort Condition: Instantaneous cutoff on fault, disarm, watchdog, NVS write, or IMU recovery
+  if (!systemArmed || systemFault || watchdogExpired || nvsSaveInProgress || imuRecoveryInProgress) {
     REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
     if (!systemArmed || systemFault || watchdogExpired || pulsePairActive) {
       tick = 0;
@@ -1583,6 +1587,7 @@ void vSafetyTask(void *pvParameters) {
   TickType_t xLastWakeTime = xTaskGetTickCount();
   const TickType_t xSafetyPeriod = pdMS_TO_TICKS(5);
   uint8_t ovDebounceCount = 0;
+  uint16_t imuRecovTicks = 0;
 
   for (;;) {
     float v = readHvVoltage();
@@ -1619,16 +1624,91 @@ void vSafetyTask(void *pvParameters) {
         Serial.printf("[FAULT] HV Rail undervoltage (%.1fV). Shutdown latched!\n", v);
       } else if (systemArmed && (controlWatchdogTicks >= WATCHDOG_TIMEOUT_TICKS)) {
         ovDebounceCount = 0;
-        setFaultReason("WATCHDOG_TIMEOUT (>30ms)");
-        emergencyShutdown();
-        Serial.println("[FAULT] Core 1 Control Task Watchdog Timeout (>30ms)! Shutdown latched.");
+        if (imuRecoveryInProgress && imuRecovTicks < 400) {
+          // Bounded <= 2.0 s window while Core 1 re-initializes BMI270 with MASK_BOTH clamped LOW
+          imuRecovTicks++;
+        } else {
+          setFaultReason("WATCHDOG_TIMEOUT (>30ms)");
+          emergencyShutdown();
+          Serial.println("[FAULT] Core 1 Control Task Watchdog Timeout (>30ms)! Shutdown latched.");
+        }
       } else {
         ovDebounceCount = 0;
+        if (!imuRecoveryInProgress) imuRecovTicks = 0;
       }
     }
 
     vTaskDelayUntil(&xLastWakeTime, xSafetyPeriod);
   }
+}
+
+// ============================================================================
+// CORE 1 I2C BUS-CLEAR & BMI270 RECOVERY HELPER (Single-Owner Wire Task)
+// ============================================================================
+static bool recoverImuI2cBus() {
+  // 1. Stop new stimulation and let any in-flight biphasic pulse pair finish cleanly
+  portENTER_CRITICAL(&timerMux);
+  emsBurstActive = false;
+  controlWatchdogTicks = 0;
+  portEXIT_CRITICAL(&timerMux);
+
+  for (int i = 0; i < 30 && pulsePairActive; i++) {
+    delayMicroseconds(100);
+    portENTER_CRITICAL(&timerMux);
+    controlWatchdogTicks = 0;
+    portEXIT_CRITICAL(&timerMux);
+  }
+
+  portENTER_CRITICAL(&timerMux);
+  imuRecoveryInProgress = true;
+  emsBurstActive = false;
+  controlWatchdogTicks = 0;
+  REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
+  portEXIT_CRITICAL(&timerMux);
+
+  // 2. Bit-bang 9 SCL clock pulses + STOP condition to release a stuck I2C slave (SDA held LOW)
+  Wire.end();
+  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
+  pinMode(I2C_SCL_PIN, OUTPUT);
+  for (int i = 0; i < 9; i++) {
+    digitalWrite(I2C_SCL_PIN, LOW);
+    delayMicroseconds(5);
+    digitalWrite(I2C_SCL_PIN, HIGH);
+    delayMicroseconds(5);
+  }
+  pinMode(I2C_SDA_PIN, OUTPUT);
+  digitalWrite(I2C_SDA_PIN, LOW);
+  delayMicroseconds(5);
+  digitalWrite(I2C_SCL_PIN, HIGH);
+  delayMicroseconds(5);
+  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
+  delayMicroseconds(5);
+  pinMode(I2C_SCL_PIN, INPUT_PULLUP);
+
+  // 3. Re-initialize Wire at 100 kHz and re-initialize BMI270 (trying active address, then alternate)
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Wire.setClock(100000);
+  Wire.setTimeOut(10);
+
+  bool ok = (imu.beginI2C(imuI2cAddr) == BMI2_OK);
+  if (!ok) {
+    uint8_t altAddr = (imuI2cAddr == BMI2_I2C_PRIM_ADDR) ? BMI2_I2C_SEC_ADDR : BMI2_I2C_PRIM_ADDR;
+    ok = (imu.beginI2C(altAddr) == BMI2_OK);
+    if (ok) {
+      imuI2cAddr = altAddr;
+    }
+  }
+  if (ok) {
+    if (ads1015Present) initAds1015();
+    if (mcp4728Present) dacDirty = true;
+  }
+
+  // 4. Exit recovery and refresh watchdog
+  portENTER_CRITICAL(&timerMux);
+  controlWatchdogTicks = 0;
+  imuRecoveryInProgress = false;
+  portEXIT_CRITICAL(&timerMux);
+  return ok;
 }
 
 // ============================================================================
@@ -1679,17 +1759,81 @@ void vControlTask(void *pvParameters) {
   const float a1 = -1.45713f, a2 = 0.58771f;
   uint16_t battPollCounter = 0;
   uint8_t adcIdlePollCounter = 0;
+  uint8_t imuFailStreak = 0;
+  uint16_t imuFrozenStreak = 0;
+  float lastRaw6[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  bool hasLastRaw6 = false;
+  unsigned long lastImuRecoveryMs = 0;
 
   for (;;) {
-    imu.getSensorData();
-    syncMcp4728IfDirty();
-    if (++battPollCounter >= 200) { // Poll optional MAX17048 every 2.0 s on same Wire task
-      battPollCounter = 0;
-      pollMax17048();
+    bool sampleFinite = true;
+    bool skipWireThisTick = (nvsSaveRequested || nvsSaveInProgress);
+    if (!skipWireThisTick) {
+      wireBusy = true;
+      int8_t imuErr = imu.getSensorData();
+      syncMcp4728IfDirty();
+      if (++battPollCounter >= 200) { // Poll optional MAX17048 every 2.0 s on same Wire task
+        battPollCounter = 0;
+        pollMax17048();
+      }
+      wireBusy = false;
+
+      float curRaw6[6] = {
+        imu.data.accelX, imu.data.accelY, imu.data.accelZ,
+        imu.data.gyroX, imu.data.gyroY, imu.data.gyroZ
+      };
+      sampleFinite = isfinite(curRaw6[0]) && isfinite(curRaw6[1]) && isfinite(curRaw6[2]) &&
+                     isfinite(curRaw6[3]) && isfinite(curRaw6[4]) && isfinite(curRaw6[5]);
+      if (imuErr != BMI2_OK || !sampleFinite) {
+        if (imuFailStreak < 255) imuFailStreak++;
+      } else {
+        imuFailStreak = 0;
+        if (hasLastRaw6 && memcmp(curRaw6, lastRaw6, sizeof(lastRaw6)) == 0) {
+          if (imuFrozenStreak < 1000) imuFrozenStreak++;
+        } else {
+          imuFrozenStreak = 0;
+          memcpy(lastRaw6, curRaw6, sizeof(lastRaw6));
+          hasLastRaw6 = true;
+        }
+      }
+
+      unsigned long nowRecMs = millis();
+      if ((imuFailStreak >= 5 || imuFrozenStreak >= 150) &&
+          !nvsSaveRequested && !nvsSaveInProgress &&
+          (nowRecMs - lastImuRecoveryMs >= 3000UL)) {
+        lastImuRecoveryMs = nowRecMs;
+        Serial.printf("[IMU] Sensor stalled (fail=%u, frozen=%u) — recovering I2C bus...\n",
+                      (unsigned)imuFailStreak, (unsigned)imuFrozenStreak);
+        wireBusy = true;
+        bool recOk = recoverImuI2cBus();
+        wireBusy = false;
+        xLastWakeTime = xTaskGetTickCount();
+        imuFailStreak = 0;
+        imuFrozenStreak = 0;
+        if (recOk) {
+          gravInit = false;
+          memset(bp_w1, 0, sizeof(bp_w1));
+          memset(bp_w2, 0, sizeof(bp_w2));
+          memset(rmsSq, 0, sizeof(rmsSq));
+          hasLastRaw6 = false;
+          Serial.println("[IMU] I2C bus recovered & BMI270 re-initialized.");
+        } else {
+          Serial.println("[IMU] Recovery failed; will retry in 3 s.");
+        }
+        continue;
+      }
     }
 
-    float rawG[3] = {imu.data.accelX, imu.data.accelY, imu.data.accelZ};
-    float gyroMag = sqrtf(sq(imu.data.gyroX) + sq(imu.data.gyroY) + sq(imu.data.gyroZ));
+    float rawG[3];
+    float rawGyro[3];
+    if (sampleFinite) {
+      rawG[0] = imu.data.accelX; rawG[1] = imu.data.accelY; rawG[2] = imu.data.accelZ;
+      rawGyro[0] = imu.data.gyroX; rawGyro[1] = imu.data.gyroY; rawGyro[2] = imu.data.gyroZ;
+    } else {
+      rawG[0] = grav[0]; rawG[1] = grav[1]; rawG[2] = grav[2];
+      rawGyro[0] = 0.0f; rawGyro[1] = 0.0f; rawGyro[2] = 0.0f;
+    }
+    float gyroMag = sqrtf(sq(rawGyro[0]) + sq(rawGyro[1]) + sq(rawGyro[2]));
     if (!gravInit) {
       grav[0] = rawG[0]; grav[1] = rawG[1]; grav[2] = rawG[2];
       gravInit = true;
@@ -1767,7 +1911,6 @@ void vControlTask(void *pvParameters) {
       bp_w1[ax] = w;
       rmsSq[ax] = (0.92f * rmsSq[ax]) + (0.08f * (bpOut[ax] * bpOut[ax]));
     }
-    float rawGyro[3] = {imu.data.gyroX, imu.data.gyroY, imu.data.gyroZ};
     for (int ax = 0; ax < 3; ax++) {
       int ch = ax + 3;
       float gSig = rawGyro[ax] * GYRO_TO_ACCEL_EQUIV;
@@ -2285,7 +2428,7 @@ void vControlTask(void *pvParameters) {
 
     // Poll optional ADS1015 on same single-owner Wire task with pulse alignment
     // so inter-pulse idle reads never cause false open-lead pauses.
-    if (ads1015Present) {
+    if (ads1015Present && !nvsSaveRequested && !nvsSaveInProgress) {
       if (triggerActive) {
         adcIdlePollCounter = 0;
         uint32_t tickSnap, perSnap;
@@ -2313,12 +2456,16 @@ void vControlTask(void *pvParameters) {
           controlWatchdogTicks = 0;
           portEXIT_CRITICAL(&timerMux);
         }
-        if (inPulseWin) {
+        if (inPulseWin && !nvsSaveRequested && !nvsSaveInProgress) {
+          wireBusy = true;
           pollAds1015(true, activePulseWidth);
+          wireBusy = false;
         }
       } else if (++adcIdlePollCounter >= 10) {
         adcIdlePollCounter = 0;
+        wireBusy = true;
         pollAds1015(false, 0);
+        wireBusy = false;
       }
     }
 
@@ -2386,6 +2533,53 @@ static bool processOtaTick() {
     Serial.println("[OTA] BLE disconnected mid-update — aborted safely.");
   }
   return true;
+}
+
+// ============================================================================
+// NVS DIFF SNAPSHOT (Avoids Unnecessary SPI Flash Writes on Mode Switches)
+// ============================================================================
+struct NvsSnapshot {
+  float tau_emd;
+  int max_pulse;
+  uint8_t neuromod;
+  uint8_t neuro_freq;
+  uint8_t jitter;
+  uint8_t ramp;
+  uint8_t track;
+  uint8_t adapt;
+  uint16_t adapt_s;
+  int np0;
+  int np1;
+  int np2;
+  uint16_t fes_phase;
+  uint8_t tpns_pat;
+  float cal_base;
+  float curr_ma;
+  float tgt_hv;
+  bool open_grd;
+};
+
+static NvsSnapshot savedNvs;
+
+static void snapshotCurrentNvs(struct NvsSnapshot &dst) {
+  dst.tau_emd    = tau_emd;
+  dst.max_pulse  = max_pulse_us;
+  dst.neuromod   = neuromodMode;
+  dst.neuro_freq = neuroFreqHz;
+  dst.jitter     = jitterEnabled;
+  dst.ramp       = rampEnabled;
+  dst.track      = trackerMode;
+  dst.adapt      = adaptEnabled;
+  dst.adapt_s    = adaptIntervalSec;
+  dst.np0        = nerveMaxPulseUs[0];
+  dst.np1        = nerveMaxPulseUs[1];
+  dst.np2        = nerveMaxPulseUs[2];
+  dst.fes_phase  = fesPhaseDeg;
+  dst.tpns_pat   = tpnsPattern;
+  dst.cal_base   = calBaselinePower;
+  dst.curr_ma    = targetCurrentMa;
+  dst.tgt_hv     = targetHvVolts;
+  dst.open_grd   = openLeadGuardEnabled;
 }
 
 // ============================================================================
@@ -2506,44 +2700,80 @@ void vTelemetryTask(void *pvParameters) {
     portEXIT_CRITICAL(&saveMux);
 
     if (shouldSave) {
-      bool canSaveNow = false;
-      portENTER_CRITICAL(&timerMux);
-      if (!emsBurstActive && !pulsePairActive) {
-        nvsSaveInProgress = true;
-        emsBurstActive = false;
-        REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
-        canSaveNow = true;
-      }
-      portEXIT_CRITICAL(&timerMux);
+      NvsSnapshot cur;
+      snapshotCurrentNvs(cur);
+      bool anyChanged =
+        (cur.tau_emd    != savedNvs.tau_emd)    || (cur.max_pulse  != savedNvs.max_pulse)  ||
+        (cur.neuromod   != savedNvs.neuromod)   || (cur.neuro_freq != savedNvs.neuro_freq) ||
+        (cur.jitter     != savedNvs.jitter)     || (cur.ramp       != savedNvs.ramp)       ||
+        (cur.track      != savedNvs.track)      || (cur.adapt      != savedNvs.adapt)      ||
+        (cur.adapt_s    != savedNvs.adapt_s)    || (cur.np0        != savedNvs.np0)        ||
+        (cur.np1        != savedNvs.np1)        || (cur.np2        != savedNvs.np2)        ||
+        (cur.fes_phase  != savedNvs.fes_phase)  || (cur.tpns_pat   != savedNvs.tpns_pat)   ||
+        (cur.cal_base   != savedNvs.cal_base)   || (cur.curr_ma    != savedNvs.curr_ma)    ||
+        (cur.tgt_hv     != savedNvs.tgt_hv)     || (cur.open_grd   != savedNvs.open_grd);
 
-      if (canSaveNow) {
-        prefs.putFloat("tau_emd", tau_emd);
-        prefs.putInt("max_pulse", max_pulse_us);
-        prefs.putUInt("neuromod", neuromodMode);
-        prefs.putUInt("neuro_freq", neuroFreqHz);
-        prefs.putUInt("jitter", jitterEnabled);
-        prefs.putUInt("ramp", rampEnabled);
-        prefs.putUInt("track", trackerMode);
-        prefs.putUInt("adapt", adaptEnabled);
-        prefs.putUInt("adapt_s", adaptIntervalSec);
-        prefs.putInt("np0", nerveMaxPulseUs[0]);
-        prefs.putInt("np1", nerveMaxPulseUs[1]);
-        prefs.putInt("np2", nerveMaxPulseUs[2]);
-        prefs.putUInt("fes_phase", fesPhaseDeg);
-        prefs.putUInt("tpns_pat", tpnsPattern);
-        prefs.putFloat("cal_base", calBaselinePower);
-        prefs.putFloat("curr_ma", targetCurrentMa);
-        prefs.putFloat("tgt_hv", targetHvVolts);
-        prefs.putUInt("open_grd", openLeadGuardEnabled ? 1 : 0);
-
-        portENTER_CRITICAL(&timerMux);
-        nvsSaveInProgress = false;
-        portEXIT_CRITICAL(&timerMux);
-
+      if (!anyChanged) {
         portENTER_CRITICAL(&saveMux);
         if (now - lastSaveTime > 1500) pendingSave = false;
         portEXIT_CRITICAL(&saveMux);
-        Serial.println("[NVS] Settings saved safely with NVS lock.");
+      } else {
+        // Handshake with Core 1 so SPI flash writes never stall an in-flight I2C transaction
+        nvsSaveRequested = true;
+        int waitMs = 0;
+        while (wireBusy && waitMs < 30) {
+          vTaskDelay(pdMS_TO_TICKS(1));
+          waitMs++;
+        }
+
+        if (wireBusy) {
+          nvsSaveRequested = false;
+        } else {
+          bool canSaveNow = false;
+          portENTER_CRITICAL(&timerMux);
+          if (!emsBurstActive && !pulsePairActive && !imuRecoveryInProgress) {
+            nvsSaveInProgress = true;
+            emsBurstActive = false;
+            REG_WRITE(GPIO_OUT_W1TC_REG, MASK_BOTH);
+            canSaveNow = true;
+          }
+          portEXIT_CRITICAL(&timerMux);
+
+          if (canSaveNow) {
+            int writtenKeys = 0;
+            if (cur.tau_emd    != savedNvs.tau_emd)    { prefs.putFloat("tau_emd", cur.tau_emd); writtenKeys++; }
+            if (cur.max_pulse  != savedNvs.max_pulse)  { prefs.putInt("max_pulse", cur.max_pulse); writtenKeys++; }
+            if (cur.neuromod   != savedNvs.neuromod)   { prefs.putUInt("neuromod", cur.neuromod); writtenKeys++; }
+            if (cur.neuro_freq != savedNvs.neuro_freq) { prefs.putUInt("neuro_freq", cur.neuro_freq); writtenKeys++; }
+            if (cur.jitter     != savedNvs.jitter)     { prefs.putUInt("jitter", cur.jitter); writtenKeys++; }
+            if (cur.ramp       != savedNvs.ramp)       { prefs.putUInt("ramp", cur.ramp); writtenKeys++; }
+            if (cur.track      != savedNvs.track)      { prefs.putUInt("track", cur.track); writtenKeys++; }
+            if (cur.adapt      != savedNvs.adapt)      { prefs.putUInt("adapt", cur.adapt); writtenKeys++; }
+            if (cur.adapt_s    != savedNvs.adapt_s)    { prefs.putUInt("adapt_s", cur.adapt_s); writtenKeys++; }
+            if (cur.np0        != savedNvs.np0)        { prefs.putInt("np0", cur.np0); writtenKeys++; }
+            if (cur.np1        != savedNvs.np1)        { prefs.putInt("np1", cur.np1); writtenKeys++; }
+            if (cur.np2        != savedNvs.np2)        { prefs.putInt("np2", cur.np2); writtenKeys++; }
+            if (cur.fes_phase  != savedNvs.fes_phase)  { prefs.putUInt("fes_phase", cur.fes_phase); writtenKeys++; }
+            if (cur.tpns_pat   != savedNvs.tpns_pat)   { prefs.putUInt("tpns_pat", cur.tpns_pat); writtenKeys++; }
+            if (cur.cal_base   != savedNvs.cal_base)   { prefs.putFloat("cal_base", cur.cal_base); writtenKeys++; }
+            if (cur.curr_ma    != savedNvs.curr_ma)    { prefs.putFloat("curr_ma", cur.curr_ma); writtenKeys++; }
+            if (cur.tgt_hv     != savedNvs.tgt_hv)     { prefs.putFloat("tgt_hv", cur.tgt_hv); writtenKeys++; }
+            if (cur.open_grd   != savedNvs.open_grd)   { prefs.putUInt("open_grd", cur.open_grd ? 1 : 0); writtenKeys++; }
+            savedNvs = cur;
+
+            portENTER_CRITICAL(&timerMux);
+            nvsSaveInProgress = false;
+            portEXIT_CRITICAL(&timerMux);
+            nvsSaveRequested = false;
+
+            portENTER_CRITICAL(&saveMux);
+            if (now - lastSaveTime > 1500) pendingSave = false;
+            portEXIT_CRITICAL(&saveMux);
+            Serial.printf("[NVS] Saved %d changed key(s) safely with Wire/NVS lock.\n", writtenKeys);
+          } else {
+            nvsSaveRequested = false;
+          }
+        }
       }
     }
 
@@ -2862,7 +3092,7 @@ void setup() {
 
   Serial.begin(115200);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  Wire.setClock(400000);
+  Wire.setClock(100000);
   Wire.setTimeOut(10); // Strictly below 30 ms hardware watchdog
 
   pinMode(BTN_EMD_INC, INPUT_PULLUP);
@@ -2895,6 +3125,7 @@ void setup() {
   targetCurrentMa = constrain(prefs.getFloat("curr_ma", 8.0f), CURR_MIN_MA, CURR_MAX_MA);
   targetHvVolts = constrain(prefs.getFloat("tgt_hv", 80.0f), HV_TRIM_MIN_V, HV_TRIM_MAX_V);
   openLeadGuardEnabled = prefs.getUInt("open_grd", 1) ? true : false;
+  snapshotCurrentNvs(savedNvs);
   Serial.printf("[NVS] Loaded: emd=%.0f ms, phase=%u deg, int=%d us (MED=%d RAD=%d ULN=%d), mode=%s (pat=%u), neuroHz=%d, jitter=%d, adapt=%d, curr=%.1fmA, tgtHv=%.1fV, openGrd=%d\n",
                 tau_emd * 1000.0f, (unsigned)fesPhaseDeg, max_pulse_us,
                 nerveMaxPulseUs[0], nerveMaxPulseUs[1], nerveMaxPulseUs[2],
@@ -2914,10 +3145,13 @@ void setup() {
   initAds1015();
 
   bool imuOk = (imu.beginI2C(BMI2_I2C_PRIM_ADDR) == BMI2_OK);
-  if (!imuOk) {
+  if (imuOk) {
+    imuI2cAddr = BMI2_I2C_PRIM_ADDR;
+  } else {
     // Auto-fallback to alternate BMI270 I2C address 0x69 (SDO=HIGH breakouts)
     imuOk = (imu.beginI2C(BMI2_I2C_SEC_ADDR) == BMI2_OK);
     if (imuOk) {
+      imuI2cAddr = BMI2_I2C_SEC_ADDR;
       Serial.println("[IMU] BMI270 initialized at alternate I2C address 0x69.");
     }
   }
