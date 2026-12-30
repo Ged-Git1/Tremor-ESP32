@@ -85,7 +85,7 @@ fun TremorWearApp(
     onDisconnectClick: () -> Unit
 ) {
     val state by TremorRepository.uiState.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 5 })
+    val pagerState = rememberPagerState(pageCount = { 6 })
 
     MaterialTheme {
         Box(
@@ -107,10 +107,11 @@ fun TremorWearApp(
                     2 -> TuningScreen(state = state)
                     3 -> PresetsScreen(state = state)
                     4 -> GuideScreen()
+                    5 -> GuideBenefitsScreen()
                 }
             }
 
-            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide)
+            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide | Why)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -118,7 +119,7 @@ fun TremorWearApp(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(5) { idx ->
+                repeat(6) { idx ->
                     val selected = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
@@ -1081,6 +1082,63 @@ private fun GuideScreen() {
                 GuideWearCard(
                     title = "Safety",
                     body = "• Pause: Stops pulses, 80V armed.\n• Suspend HV: 12V & 80V rails OFF.\n• 15m Timer: Auto-pauses at 00:00.\n• USB Lockout: Latches HV off."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideBenefitsScreen() {
+    val listState = rememberScalingLazyListState()
+
+    Scaffold(
+        timeText = { TimeText() },
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = 26.dp, bottom = 22.dp, start = 10.dp, end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Text(
+                    text = "Modes & Benefits",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Quick-Pick",
+                    body = "• ET active: FES + GYRO/BMFLC + PRC.\n• ET wrist: 2-Ch / CR / TAPS.\n• PD rest: FES / Phase Alt + GYRO.\n• Tics: NEURO 10–12 Hz + Ramp.\n• Sub-motor: SR Noise (≤60 µs)."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Why FES / NEURO / Mux",
+                    body = "• FES: Counters tremor peaks (≤500 µs, silent when calm).\n• NEURO: Entrains wrist sensory loop (≤180 µs, low fatigue).\n• 2/3-Ch: Spreads duty cycle to cut habituation."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Why CR / SR / TAPS",
+                    body = "• Phase Alt: Reciprocal inhibition (≤8 Hz).\n• CR 3-Ch: Shuffled 3 ON / 2 off for desync carryover.\n• SR (≤60 µs): Gentle proprioceptive boost.\n• TAPS: Matches calibrated tremor Hz."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Options & Trackers",
+                    body = "• 5 µs steps <60 µs: Smooth titration.\n• Ramp: Removes onset zap.\n• Jitter: Fights habituation.\n• Adapt: Saves battery (≥20 µs floor).\n• GYRO: Tracks wrist rotation.\n• BMFLC: Cuts phase lag.\n• PRC 32s: Auto-tunes phase."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "Rev E & Safety",
+                    body = "• MCP4728: 0.5–10 mA / 74–80 V.\n• ADS1015: Auto-pauses loose leads.\n• Research prototype only — not a medical device; never wear on USB-C."
                 )
             }
         }

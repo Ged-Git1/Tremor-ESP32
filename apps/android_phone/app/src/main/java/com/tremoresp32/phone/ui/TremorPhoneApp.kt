@@ -69,6 +69,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -2007,13 +2008,46 @@ private fun RecordingItemCard(
 
 @Composable
 private fun GuideTab(modifier: Modifier = Modifier) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            GuideSectionCard(title = "Therapy Modes", subtitle = "FES | NEURO | TPNS") {
+    var guidePage by remember { mutableIntStateOf(0) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalButton(
+                onClick = { guidePage = 0 },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (guidePage == 0) Color(0xFF0D9488) else Color(0xFF1E293B),
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Reference", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            FilledTonalButton(
+                onClick = { guidePage = 1 },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (guidePage == 1) Color(0xFF0D9488) else Color(0xFF1E293B),
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Why & Benefits", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        key(guidePage) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (guidePage == 0) {
+                    item {
+                        GuideSectionCard(title = "Therapy Modes", subtitle = "FES | NEURO | TPNS") {
                 GuideEntryRow(
                     title = "FES — Functional Electrical Stimulation",
                     badge = "1-Ch MED",
@@ -2186,6 +2220,195 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badgeFg = Color(0xFFCBD5E1),
                     description = "• Pause: Stops pulses while keeping the 80 V rail armed for instant resume.\n• Suspend HV: Powers down +12 V and 80 V rails while keeping BLE & IMU active.\n• 15-min Timer: Auto-pauses at 00:00 and prompts for a 1–5 comfort rating.\n• USB-C Lockout: Plugging in USB-C latches HV rails off for galvanic isolation."
                 )
+            }
+        }
+                } else {
+                    item {
+                        GuideSectionCard(title = "Quick-Pick by Goal", subtitle = "Condition & Hardware") {
+                            GuideEntryRow(
+                                title = "Essential Tremor (Active / Postural)",
+                                badge = "V6 Rev B",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "FES + GYRO or BMFLC tracker + Auto Phase (PRC 32 s) for immediate mechanical counter-activation."
+                            )
+                            GuideEntryRow(
+                                title = "Essential Tremor (Wrist Sensory)",
+                                badge = "Rev E / Mux",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "TPNS 2-Ch, CR 3-Ch, or TAPS Alt + Cal 10s + independent per-nerve ceilings (≤ 180 µs)."
+                            )
+                            GuideEntryRow(
+                                title = "Parkinsonian Rest Tremor (4–6 Hz)",
+                                badge = "V6 / Rev E",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "FES (or Phase Alt on mux) + GYRO or BMFLC tracker to capture rotational “pill-rolling” tremor cleanly."
+                            )
+                            GuideEntryRow(
+                                title = "Tourette Syndrome / Tic Urges",
+                                badge = "V6 / Rev E",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "NEURO (1-Ch MED) at 10–12 Hz + Ramp: ON + optional Jitter: ON (Neupulse-style sensory entrainment)."
+                            )
+                            GuideEntryRow(
+                                title = "Low-Fatigue / Sub-Motor Stabilization",
+                                badge = "V6 / Rev E",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "SR Noise (≤ 60 µs) + Adapt: ON for gentle stochastic-resonance proprioceptive boost."
+                            )
+                            GuideEntryRow(
+                                title = "Focal Hand Dystonia / Retraining",
+                                badge = "V6 / Rev E",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "Gentle sub-motor NEURO (10–20 Hz) or CR 3-Ch + Ramp: ON."
+                            )
+                        }
+                    }
+
+                    item {
+                        GuideSectionCard(title = "Mode Reasoning & Benefits", subtitle = "FES | NEURO | TPNS") {
+                            GuideEntryRow(
+                                title = "FES (Closed-Loop Counter-Phase)",
+                                badge = "≤ 500 µs",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Opposes involuntary forearm bursts at peak tremor phase using EMD lag compensation; gives immediate mechanical dampening and stays silent when calm. Trade-off: faster muscle fatigue; harder above 8 Hz."
+                            )
+                            GuideEntryRow(
+                                title = "NEURO (1-Ch Median Entrainment)",
+                                badge = "≤ 180 µs",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "Steady 5–20 Hz (1 s ON / 2 s OFF) volar-wrist sensory volleys modulate CSTC excitability with low fatigue and zero mux hardware required."
+                            )
+                            GuideEntryRow(
+                                title = "2-Ch MED↔RAD & 3-Ch Rotate",
+                                badge = "2–3 Ch Mux",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "Splits duty cycle across 2 or 3 wrist nerves during 2 s silent gaps, reducing single-site skin irritation and habituation while engaging broader afferent pathways."
+                            )
+                            GuideEntryRow(
+                                title = "Phase Alt (MED / RAD ±180°)",
+                                badge = "≤ 8 Hz",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Pairs phase-locked timing with alternating nerves to target flexor/extensor reciprocal inhibition; gated off above 8 Hz for clean PhotoMOS dead-time."
+                            )
+                            GuideEntryRow(
+                                title = "CR 3-Ch (Coordinated Reset)",
+                                badge = "3 ON / 2 Off",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "Fisher–Yates shuffled 3-nerve sequences with 2 silent reset cycles avoid locking oscillators into a new rhythm and aim for longer carryover desynchronization."
+                            )
+                            GuideEntryRow(
+                                title = "SR Noise (Stochastic Resonance)",
+                                badge = "≤ 60 µs",
+                                badgeBg = Color(0xFF1E293B),
+                                badgeFg = Color(0xFFCBD5E1),
+                                description = "Sub-motor Poisson-like pulses (25–200 ms, ≥ 25 ms floor) add weak sensory noise to improve proprioceptive signal-to-noise with near-zero fatigue; works on V6 Rev B & Rev E."
+                            )
+                            GuideEntryRow(
+                                title = "TAPS Alt (Calibrated Burst Alt)",
+                                badge = "Cal Hz",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "Alternates MED ↔ RAD bursts at your Cal 10s-measured tremor rate (3.5–6.25 Hz, 40 Hz max) to disrupt central tremor pacemakers (best with Rev D/E current limit; start 20–60 µs on fixed 24 mA V6)."
+                            )
+                        }
+                    }
+
+                    item {
+                        GuideSectionCard(title = "Tuning & Comfort Reasoning", subtitle = "Options") {
+                            GuideEntryRow(
+                                title = "5 µs Steps (<60 µs) & 180 µs Wrist Cap",
+                                badge = "Fine trim",
+                                badgeBg = Color(0xFF1E293B),
+                                badgeFg = Color(0xFFCBD5E1),
+                                description = "At 24 mA, 20 → 30 µs is +50% charge; 5 µs steps below 60 µs enable smooth threshold titration while capping wrist modes at 180 µs (keeping 500 µs for forearm FES)."
+                            )
+                            GuideEntryRow(
+                                title = "EMD Delay & Phase Offset",
+                                badge = "FES / Phase Alt",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Advances trigger timing (ω × τ_emd) so muscle force peaks at the intended counter-phase rather than arriving late and reinforcing tremor."
+                            )
+                            GuideEntryRow(
+                                title = "Jitter (±35%) & Ramp (250 ms)",
+                                badge = "Rhythmic",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "Jitter breaks periodic sensory habituation (≥ 25 ms safety floor); Ramp linearly fades 20 µs → target → 20 µs to eliminate sharp burst-onset “zap” sensations."
+                            )
+                            GuideEntryRow(
+                                title = "Adapt (20–100%, ≥20 µs Floor)",
+                                badge = "Closed-loop",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "Scales intensity down during calm intervals for comfort and battery life without silently zeroing output; auto-resets to 100% on mode switch, Resume, or manual adjustment."
+                            )
+                            GuideEntryRow(
+                                title = "Per-Nerve Ceilings (MED / RAD / ULN)",
+                                badge = "20–180 µs",
+                                badgeBg = Color(0xFF1E293B),
+                                badgeFg = Color(0xFFCBD5E1),
+                                description = "Compensates for skin thickness and nerve-depth differences around the wrist so each nerve sits at its own comfortable threshold."
+                            )
+                        }
+                    }
+
+                    item {
+                        GuideSectionCard(title = "Trackers, Calibration & Rev D/E", subtitle = "Advanced") {
+                            GuideEntryRow(
+                                title = "SPLL / GYRO / BMFLC",
+                                badge = "3 Trackers",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "SPLL is low-overhead linear accel tracking; GYRO fuses 3-axis angular rate so rotational wrist tremor tracks cleanly without gravity noise; BMFLC (17-bin adaptive harmonic bank) delivers near-zero phase lag during frequency drift."
+                            )
+                            GuideEntryRow(
+                                title = "Calibrate (10s FFT)",
+                                badge = "Output OFF",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Measures true 4–12 Hz peak and baseline power via 33-bin Goertzel DFT to personalize Adapt, tracker seeding, and TAPS Alt rate without guesswork."
+                            )
+                            GuideEntryRow(
+                                title = "Auto Phase (PRC 32 s)",
+                                badge = "8 Angles",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Automatically sweeps 0°–315° in 45° steps (0.5 s settle + 3.5 s average) in FES/Phase Alt and saves the lowest-tremor phase to NVS."
+                            )
+                            GuideEntryRow(
+                                title = "MCP4728 (0.5–10 mA, 74–80 V) & ADS1015",
+                                badge = "Rev D / E",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "Electronic current limiting unlocks true low-mA SR/TAPS comfort; HV trim lowers power draw; SENSE_TAP open-lead guard auto-pauses on loose electrodes before re-seating causes a shock."
+                            )
+                        }
+                    }
+
+                    item {
+                        GuideSectionCard(title = "Prototype & Safety Reminder", subtitle = "Important") {
+                            GuideEntryRow(
+                                title = "Research Prototype Notice",
+                                badge = "Not medical",
+                                badgeBg = Color(0xFF1E293B),
+                                badgeFg = Color(0xFFCBD5E1),
+                                description = "Open-source research prototype, not a certified medical device. Always test on dummy load resistors first. Never attach electrodes while USB-C is connected (PIN_USB_DET latches HV off for galvanic isolation) or across the chest, neck, head, broken skin, or implanted devices."
+                            )
+                        }
+                    }
+                }
             }
         }
     }

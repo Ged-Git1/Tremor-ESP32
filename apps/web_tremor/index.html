@@ -1189,6 +1189,15 @@
 
   <!-- ==================== GUIDE TAB ==================== -->
   <section id="tabGuide" class="hidden">
+    <div class="card" style="margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:12px 16px;">
+      <div class="btn-row-tight" role="tablist" aria-label="Guide pages">
+        <button id="guidePageRefBtn" class="btn-teal" role="tab" aria-selected="true">Page 1: Controls Reference</button>
+        <button id="guidePageWhyBtn" class="btn-outline" role="tab" aria-selected="false">Page 2: Modes &amp; Options Guide</button>
+      </div>
+      <a href="https://github.com/Ged-Git1/Tremor-ESP32/blob/main/docs/modes_and_options_guide.md" target="_blank" rel="noopener" style="font-size:12px; color:#38BDF8; text-decoration:none;">Full Guide on GitHub ↗</a>
+    </div>
+
+    <div id="guidePageRef">
     <div class="grid grid-2col">
 
       <!-- LEFT COLUMN -->
@@ -1400,6 +1409,216 @@
       </div>
 
     </div>
+    </div><!-- /guidePageRef -->
+
+    <div id="guidePageWhy" class="hidden">
+      <div class="grid grid-2col">
+
+        <!-- LEFT COLUMN -->
+        <div class="col-stack">
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Quick-Pick by Goal / Condition</h2>
+              <span class="card-meta teal">Summary</span>
+            </div>
+            <div class="guide-list">
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Essential Tremor (Active / Postural)</span>
+                  <span class="guide-badge cyan">V6 Rev B</span>
+                </div>
+                <p class="guide-desc"><strong>FES</strong> + <strong>GYRO</strong> or <strong>BMFLC</strong> tracker + <strong>Auto Phase (PRC 32 s)</strong> for immediate mechanical counter-activation.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Essential Tremor (Wrist Sensory)</span>
+                  <span class="guide-badge">Rev E / Mux</span>
+                </div>
+                <p class="guide-desc"><strong>TPNS 2-Ch</strong>, <strong>CR 3-Ch</strong>, or <strong>TAPS Alt</strong> + <strong>Cal 10s</strong> + independent per-nerve ceilings (<strong>≤ 180 µs</strong>).</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Parkinsonian Rest Tremor (4–6 Hz)</span>
+                  <span class="guide-badge cyan">V6 / Rev E</span>
+                </div>
+                <p class="guide-desc"><strong>FES</strong> (or <strong>Phase Alt</strong> on mux) + <strong>GYRO</strong> or <strong>BMFLC</strong> tracker to capture rotational “pill-rolling” tremor cleanly.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Tourette Syndrome / Tic Urges</span>
+                  <span class="guide-badge amber">V6 / Rev E</span>
+                </div>
+                <p class="guide-desc"><strong>NEURO (1-Ch MED)</strong> at <strong>10–12 Hz</strong> + <strong>Ramp: ON</strong> + optional <strong>Jitter: ON</strong> (Neupulse-style sensory entrainment).</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Low-Fatigue / Sub-Motor Stabilization</span>
+                  <span class="guide-badge">V6 / Rev E</span>
+                </div>
+                <p class="guide-desc"><strong>SR Noise (≤ 60 µs)</strong> + <strong>Adapt: ON</strong> for gentle stochastic-resonance proprioceptive boost.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Focal Hand Dystonia / Retraining</span>
+                  <span class="guide-badge amber">V6 / Rev E</span>
+                </div>
+                <p class="guide-desc">Gentle sub-motor <strong>NEURO (10–20 Hz)</strong> or <strong>CR 3-Ch</strong> + <strong>Ramp: ON</strong>.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Why Choose Each Mode &amp; Pattern</h2>
+              <span class="card-meta teal">Reasoning &amp; Benefits</span>
+            </div>
+            <div class="guide-list">
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">FES (Closed-Loop Counter-Phase)</span>
+                  <span class="guide-badge cyan">≤ 500 µs</span>
+                </div>
+                <p class="guide-desc">Opposes involuntary forearm bursts at peak tremor phase using EMD lag compensation; gives immediate mechanical dampening while staying silent in calm periods (trade-off: faster muscle fatigue; harder above 8 Hz).</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">NEURO (1-Ch Median Entrainment)</span>
+                  <span class="guide-badge amber">≤ 180 µs</span>
+                </div>
+                <p class="guide-desc">Steady 5–20 Hz (1 s ON / 2 s OFF) volar-wrist sensory volleys modulate CSTC excitability with low fatigue and zero mux hardware required.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">2-Ch MED↔RAD &amp; 3-Ch Rotate</span>
+                  <span class="guide-badge">2–3 Ch Mux</span>
+                </div>
+                <p class="guide-desc">Splits duty cycle across 2 or 3 wrist nerves during 2 s silent gaps, reducing single-site skin irritation and habituation while engaging broader afferent pathways.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Phase Alt (MED / RAD ±180°)</span>
+                  <span class="guide-badge cyan">≤ 8 Hz</span>
+                </div>
+                <p class="guide-desc">Pairs phase-locked timing with alternating nerves to target flexor/extensor reciprocal inhibition; gated off above 8 Hz for clean PhotoMOS dead-time.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">CR 3-Ch (Coordinated Reset)</span>
+                  <span class="guide-badge">3 ON / 2 Off</span>
+                </div>
+                <p class="guide-desc">Fisher–Yates shuffled 3-nerve sequences with 2 silent reset cycles prevent locking oscillators into a new rhythm and aim for longer carryover desynchronization.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">SR Noise (Stochastic Resonance)</span>
+                  <span class="guide-badge muted">≤ 60 µs</span>
+                </div>
+                <p class="guide-desc">Sub-motor Poisson-like pulses (25–200 ms, ≥ 25 ms floor) add weak sensory noise to improve proprioceptive signal-to-noise with near-zero fatigue; works on V6 Rev B &amp; Rev E.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">TAPS Alt (Calibrated Burst Alt)</span>
+                  <span class="guide-badge amber">Cal Hz</span>
+                </div>
+                <p class="guide-desc">Alternates MED ↔ RAD bursts at your Cal 10s-measured tremor rate (3.5–6.25 Hz, 40 Hz max) to disrupt central tremor pacemakers (best with Rev D/E current limit; start 20–60 µs on fixed 24 mA V6).</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="col-stack">
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Why Use Each Tuning &amp; Comfort Option</h2>
+              <span class="card-meta teal">Benefits</span>
+            </div>
+            <div class="guide-list">
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">5 µs Fine Steps (&lt; 60 µs) &amp; 180 µs Wrist Cap</span>
+                  <span class="guide-badge muted">Symmetric ROM trim</span>
+                </div>
+                <p class="guide-desc">At 24 mA, 20 → 30 µs is +50% charge; 5 µs steps below 60 µs enable smooth threshold titration while capping wrist modes at 180 µs (keeping 500 µs for forearm FES).</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">EMD Delay &amp; Phase Offset</span>
+                  <span class="guide-badge cyan">FES / Phase Alt</span>
+                </div>
+                <p class="guide-desc">Advances trigger timing (ω × τ_emd) so muscle force peaks at the intended counter-phase rather than arriving late and reinforcing tremor.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Jitter (±35%) &amp; Ramp (250 ms)</span>
+                  <span class="guide-badge amber">Rhythmic modes</span>
+                </div>
+                <p class="guide-desc">Jitter breaks periodic sensory habituation (obeying ≥ 25 ms safety floor); Ramp linearly fades 20 µs → target → 20 µs to eliminate sharp burst-onset “zap” sensations.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Adapt (20–100%, ≥ 20 µs Floor)</span>
+                  <span class="guide-badge">Closed-loop</span>
+                </div>
+                <p class="guide-desc">Scales intensity down during calm intervals for comfort and battery life without ever silently zeroing output; auto-resets to 100% on mode switch, Resume, or manual adjustment.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Per-Nerve Ceilings (MED / RAD / ULN)</span>
+                  <span class="guide-badge muted">20–180 µs</span>
+                </div>
+                <p class="guide-desc">Compensates for skin thickness and nerve-depth differences around the wrist so each nerve sits at its own comfortable threshold.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Trackers, Diagnostics &amp; Rev D/E Drivers</h2>
+              <span class="card-meta cyan">Reasoning</span>
+            </div>
+            <div class="guide-list">
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">SPLL vs GYRO vs BMFLC</span>
+                  <span class="guide-badge amber">3 Trackers</span>
+                </div>
+                <p class="guide-desc">SPLL is low-overhead linear accel tracking; GYRO fuses 3-axis angular rate so rotational wrist tremor tracks cleanly without gravity noise; BMFLC (17-bin adaptive harmonic bank) delivers near-zero phase lag during frequency drift.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Cal 10s (33-Bin Goertzel FFT)</span>
+                  <span class="guide-badge cyan">Output OFF</span>
+                </div>
+                <p class="guide-desc">Measures true 4–12 Hz peak and baseline power to personalize Adapt, tracker seeding, and TAPS Alt rate without guesswork.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Auto Phase (PRC 32 s)</span>
+                  <span class="guide-badge cyan">8 Angles</span>
+                </div>
+                <p class="guide-desc">Automatically sweeps 0°–315° in 45° steps (0.5 s settle + 3.5 s average) in FES/Phase Alt and saves the lowest-tremor phase to NVS.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">MCP4728 (0.5–10 mA, 74–80 V) &amp; ADS1015</span>
+                  <span class="guide-badge">Rev D / E</span>
+                </div>
+                <p class="guide-desc">Electronic current limiting unlocks true low-mA SR/TAPS comfort; HV trim lowers power draw; SENSE_TAP open-lead guard auto-pauses on loose electrodes before re-seating causes a shock.</p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-head">
+                  <span class="guide-name">Research Prototype &amp; Safety Notice</span>
+                  <span class="guide-badge muted">Not medical</span>
+                </div>
+                <p class="guide-desc">Open-source research prototype, not a certified medical device. Test on dummy loads first; never attach electrodes while USB-C is connected (<code>PIN_USB_DET</code> latches HV off) or across chest, neck, head, or implanted devices.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </div><!-- /guidePageWhy -->
   </section>
 
 </div>
@@ -3301,6 +3520,20 @@
   $('tabPresetsBtn').onclick = () => selectTab('presets');
   $('tabRecBtn').onclick = () => selectTab('rec');
   $('tabGuideBtn').onclick = () => selectTab('guide');
+
+  function selectGuidePage(page) {
+    const showWhy = page === 'why';
+    $('guidePageRef').classList.toggle('hidden', showWhy);
+    $('guidePageWhy').classList.toggle('hidden', !showWhy);
+    $('guidePageRefBtn').classList.toggle('btn-teal', !showWhy);
+    $('guidePageRefBtn').classList.toggle('btn-outline', showWhy);
+    $('guidePageWhyBtn').classList.toggle('btn-teal', showWhy);
+    $('guidePageWhyBtn').classList.toggle('btn-outline', !showWhy);
+    $('guidePageRefBtn').setAttribute('aria-selected', showWhy ? 'false' : 'true');
+    $('guidePageWhyBtn').setAttribute('aria-selected', showWhy ? 'true' : 'false');
+  }
+  $('guidePageRefBtn').onclick = () => selectGuidePage('ref');
+  $('guidePageWhyBtn').onclick = () => selectGuidePage('why');
 
   // Presets Export / Import
   $('exportPresetsBtn').onclick = () => {
