@@ -1,6 +1,6 @@
 # Tremor ESP32 (`V8.6.0-TPNS`) — Modes & Options Guide
 
-A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tracking model, tuning control, Rev D/E hardware driver, and safety feature works — along with the **engineering/physiological reasoning**, **possible benefits**, and **trade-offs**.
+A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tracking model, tuning control, Rev D/E hardware driver, and safety feature works — along with the **engineering/physiological reasoning**, **possible benefits**, and **trade-offs**. For illustrated pad layouts and wearable wristband construction rules, see [`electrode_placement_guide.md`](electrode_placement_guide.md).
 
 > **Disclaimer & Safety Notice:** Tremor ESP32 is an open-source hardware, firmware, and software **research prototype** — **not** a certified, regulated, or clinically approved medical device. Always test output waveforms on dummy load resistors before any skin contact. **Never** attach electrodes while powered or connected via USB-C (`PIN_USB_DET` latches HV off for galvanic isolation). Never place electrodes across the chest, neck/carotid sinus, head, or broken skin, or use with implanted electronic devices (e.g., pacemakers).
 

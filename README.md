@@ -13,6 +13,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 ### Quick Downloads & Live Web App
 - **Latest Release Binaries (`v8.6.0-tpns` — ESP32 `.bin`, Android Phone APK, Wear OS APK, `SHA256SUMS.txt`):** https://github.com/Ged-Git1/Tremor-ESP32/releases/tag/v8.6.0-tpns
 - **Modes & Options Guide (reasoning, benefits & trade-offs):** [`docs/modes_and_options_guide.md`](docs/modes_and_options_guide.md)
+- **Electrode Placement Guide (FES, NEURO, SR Noise, 2/3-Ch TPNS & 4-Snap Strap):** [`docs/electrode_placement_guide.md`](docs/electrode_placement_guide.md)
 - **Zero-Install Web Bluetooth App (Windows & macOS — Chrome, Edge, Brave):** https://ged-git1.github.io/Tremor-ESP32/apps/web_tremor/
 
 ---
@@ -39,7 +40,8 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 │   ├── wearos_watch/             # "Tremor Watch" — Wear OS companion app
 │   └── web_tremor/               # "Tremor Control" — Zero-install Web Bluetooth (Windows & macOS)
 └── docs/
-    ├── images/                   # Illustrated FES & Neuromodulation electrode placement diagrams
+    ├── images/                   # Illustrated FES, NEURO/SR, 2-Ch & 3-Ch TPNS/strap placement diagrams
+    ├── electrode_placement_guide.md # Illustrated pad layouts & 4-snap wristband construction guide
     ├── modes_and_options_guide.md # Reasoning, benefits & trade-offs for every mode and option
     ├── developments.md           # Research-derived roadmap & implementation status
     ├── v6_engineering_guide.md
@@ -117,10 +119,14 @@ cd apps/wearos_watch
 
 ---
 
-## Electrode Placement Diagrams
+## Electrode Placement Guide & Diagrams
+
+See [`docs/electrode_placement_guide.md`](docs/electrode_placement_guide.md) for the full placement matrix, tuning tips, and 4-snap elastic wristband / permanent bracelet construction rules.
 
 - **FES Mode (Dorsal Forearm Extensors):** [`docs/images/electrode_placement_fes.jpg`](docs/images/electrode_placement_fes.jpg)
-- **Neuromodulation Mode (Volar Wrist Median Nerve):** [`docs/images/electrode_placement_neuromod.jpg`](docs/images/electrode_placement_neuromod.jpg)
+- **NEURO & SR Noise (Volar Wrist Median Nerve):** [`docs/images/electrode_placement_neuromod.jpg`](docs/images/electrode_placement_neuromod.jpg)
+- **TPNS 2-Ch Wrist Array (`MED` + `RAD` + Shared `COM`):** [`docs/images/electrode_placement_tpns_2ch.jpg`](docs/images/electrode_placement_tpns_2ch.jpg)
+- **TPNS 3-Ch Wrist Array & 4-Snap Wearable Strap (`MED` + `RAD` + `ULN` + Shared `COM`):** [`docs/images/electrode_placement_tpns_3ch_strap.jpg`](docs/images/electrode_placement_tpns_3ch_strap.jpg)
 
 ---
 
