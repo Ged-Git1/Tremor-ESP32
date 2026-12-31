@@ -7,7 +7,7 @@ C2,1,4.7uF 25V,Samsung CL21A475KAQNNNE,0805,+12V output cap
 "R1, R2",2,1.0M / 115k 1%,Panasonic ERJ-2RKF series,0402,+12V feedback divider (11.95V)
 R20,1,100k 1%,UNI-ROYAL 0402WGF1003TCE,0402,Fail-safe BOOST12_EN pull-down (on Board B)
 U2,1,MAX1771,Analog Devices MAX1771CSA+,SOIC-8,80V boost controller
-L2,1,33uH 1A,Coilcraft MSS6132-333ML,6x6mm SMD,80V boost inductor
+L2,1,33uH 1.35A,jieerrui PNR5040-330-M (LCSC C55381767),5040 SMD (5x5x4mm),80V boost inductor (fits 5.60mm SRP6060FA pads; alt Sunlord SWPA5040S330MT C86618)
 Q1,1,BSC320N20NS3,Infineon BSC320N20NS3 G,TDSON-8 5x6mm,200V N-FET boost switch
 D2,1,ES1JFL,Vishay ES1JFL-M3/H,SOD-123FL,600V 1A ultrafast rectifier
 D3,1,SMBJ100A,Bourns SMBJ100A,SMB,100V TVS crowbar

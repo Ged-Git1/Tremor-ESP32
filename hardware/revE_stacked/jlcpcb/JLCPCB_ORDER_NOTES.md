@@ -32,6 +32,7 @@ Both ready-to-upload BOMs and detailed assembly order reference CSVs (with click
    - `C4, C7, C15, C19, C20`: **`50 V`** (`C307331` Basic — do **not** use `16 V` `C1525` on the `+12 V` rail)
    - `Q1` (`200 V`, `C501501`), `Q2` (`250 V`, `C19829430`), `Q3` (`300 V`, `C85182`), `Q4–Q7` (`240 V`, `C248309`), `D2` (`600 V`, `C42387332`), `D3` (`SMBJ100A`, `C353408`)
    - `U7/U8`: **`SMD-8P` wide body** (`GAQW214EH`, `C19188597`, `400 V`, `130 mA`) — do **not** use narrow `SOP-8` `GAQW214S` (`C7435121`)!
+   - `L2`: **`33 µH` `5040` (`5.0 × 5.0 × 4.0 mm`)** (`jieerrui PNR5040-330-M`, `C55381767`, `1.35 A`) — fits cleanly inside the `5.60 mm` `SRP6060FA` pad span (do **not** use `6×6 mm` `YNR6028-330M` `C341059`, which overhangs the pads); verify `0°/90°` orientation in JLCPCB 3D preview (alt `C86618` Sunlord `SWPA5040S330MT`).
 
 ---
 
