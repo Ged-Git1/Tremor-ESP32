@@ -11,7 +11,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 > **Disclaimer:** This is an open-source hardware, firmware, and software research prototype — **not** a certified, regulated, or clinically approved medical device. Always test with dummy load resistors before any skin contact, never connect electrodes while charging via USB, and never place electrodes across the chest, neck, head, or broken skin.
 
 ### Quick Downloads & Live Web App
-- **Latest Release Binaries (`v8.6.0-tpns` — ESP32 `.bin`, Android Phone APK, Wear OS APK, `SHA256SUMS.txt`):** https://github.com/Ged-Git1/Tremor-ESP32/releases/tag/v8.6.0-tpns
+- **Latest Release Binaries (`v8.6.1-tpns` — ESP32 `.bin`, Android Phone APK, Wear OS APK, `SHA256SUMS.txt`):** https://github.com/Ged-Git1/Tremor-ESP32/releases/tag/v8.6.1-tpns
 - **Modes & Options Guide (reasoning, benefits & trade-offs):** [`docs/modes_and_options_guide.md`](docs/modes_and_options_guide.md)
 - **Electrode Placement Guide (FES, NEURO, SR Noise, 2/3-Ch TPNS & 4-Snap Strap):** [`docs/electrode_placement_guide.md`](docs/electrode_placement_guide.md)
 - **Zero-Install Web Bluetooth App (Windows & macOS — Chrome, Edge, Brave):** https://ged-git1.github.io/Tremor-ESP32/apps/web_tremor/
