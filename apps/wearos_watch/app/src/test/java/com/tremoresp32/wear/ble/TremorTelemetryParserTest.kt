@@ -114,5 +114,38 @@ class TremorTelemetryParserTest {
         assertTrue(sample.adcPresent)
         assertEquals(1420, sample.senseTapMv)
         assertFalse(sample.contactOk)
+        assertFalse(sample.hasAdaptLive)
+    }
+
+    @Test
+    fun parseV861ThirtyFieldCsvWithAdaptV2() {
+        val sample = TremorTelemetryParser.parseCsv(
+            "0.55,6.00,1,45,250,1,180,76.0,1,0,1,0,0,0,4010,88,0,640,42.3,1.35,1,2,1,1,1,1,1420,1,70,2\n"
+        )
+        assertNotNull(sample)
+        sample!!
+        assertTrue(sample.hasAdaptLive)
+        assertEquals(70, sample.adaptPct)
+        assertEquals(2, sample.adaptSt)
+        assertEquals("DECAY", sample.adaptStateName)
+    }
+
+    @Test
+    fun adaptStateLabelsAndClamping() {
+        assertEquals("INIT", TelemetrySample.adaptStateLabel(0))
+        assertEquals("ATTACK", TelemetrySample.adaptStateLabel(1))
+        assertEquals("DECAY", TelemetrySample.adaptStateLabel(2))
+        assertEquals("HOLD", TelemetrySample.adaptStateLabel(3))
+        assertEquals("BACKOFF", TelemetrySample.adaptStateLabel(4))
+        assertEquals("STEADY", TelemetrySample.adaptStateLabel(5))
+        assertEquals("INIT", TelemetrySample.adaptStateLabel(99))
+
+        val clamped = TremorTelemetryParser.parseCsv(
+            "0.55,6.00,1,45,250,1,180,76.0,1,0,1,0,0,0,4010,88,0,640,42.3,1.35,1,2,1,1,1,1,1420,1,120,9\n"
+        )!!
+        assertTrue(clamped.hasAdaptLive)
+        assertEquals(100, clamped.adaptPct)
+        assertEquals(5, clamped.adaptSt)
+        assertEquals("STEADY", clamped.adaptStateName)
     }
 }

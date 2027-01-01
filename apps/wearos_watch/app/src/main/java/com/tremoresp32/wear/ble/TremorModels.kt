@@ -33,12 +33,16 @@ data class TelemetrySample(
     val adcPresent: Boolean = false,
     val senseTapMv: Int = 0,
     val contactOk: Boolean = true,
+    val adaptPct: Int = 100,
+    val adaptSt: Int = 0,
+    val hasAdaptLive: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val hasBatteryGauge: Boolean get() = battPct >= 0 && battMv > 0
     val isCharging: Boolean get() = chgState == 1
     val isChargeFull: Boolean get() = chgState == 2
     val isUsbConnected: Boolean get() = chgState >= 1
+    val adaptStateName: String get() = adaptStateLabel(adaptSt)
     val muxChannelName: String
         get() = when (muxCh) {
             1 -> "MED"
@@ -51,6 +55,17 @@ data class TelemetrySample(
             val clamped = sessionRemSec.coerceAtLeast(0)
             return "%02d:%02d".format(clamped / 60, clamped % 60)
         }
+
+    companion object {
+        fun adaptStateLabel(code: Int): String = when (code) {
+            1 -> "ATTACK"
+            2 -> "DECAY"
+            3 -> "HOLD"
+            4 -> "BACKOFF"
+            5 -> "STEADY"
+            else -> "INIT"
+        }
+    }
 }
 
 enum class ConnectionState {
@@ -87,6 +102,9 @@ data class TremorUiState(
     val targetCurrentMa: Float = 8.0f,
     val targetHvVolts: Float = 80.0f,
     val openLeadGuard: Boolean = true,
+    val adaptPct: Int = 100,
+    val adaptSt: Int = 0,
+    val adaptRef: Float = 0.8f,
     val presets: List<TremorPreset?> = List(PresetStore.SLOT_COUNT) { null },
     val latest: TelemetrySample = TelemetrySample(),
     val history: List<TelemetrySample> = emptyList(),
@@ -162,6 +180,9 @@ object TremorTelemetryParser {
                 adcPresent = parts.getOrNull(25) == "1",
                 senseTapMv = parts.getOrNull(26)?.toIntOrNull() ?: 0,
                 contactOk = parts.getOrNull(27)?.let { it == "1" } ?: true,
+                adaptPct = (parts.getOrNull(28)?.toIntOrNull() ?: 100).coerceIn(20, 100),
+                adaptSt = (parts.getOrNull(29)?.toIntOrNull() ?: 0).coerceIn(0, 5),
+                hasAdaptLive = parts.size >= 30,
                 timestampMs = System.currentTimeMillis()
             )
         } catch (_: Exception) {
@@ -195,6 +216,9 @@ object TremorTelemetryParser {
                     }
                 } else null,
                 adapt = if (obj.has("adapt")) obj.optInt("adapt") == 1 else null,
+                adaptPct = if (obj.has("adaptPct")) obj.optInt("adaptPct").coerceIn(20, 100) else null,
+                adaptSt = if (obj.has("adaptSt")) obj.optInt("adaptSt").coerceIn(0, 5) else null,
+                adaptRef = if (obj.has("adaptRef")) obj.optDouble("adaptRef").toFloat() else null,
                 dac = if (obj.has("dac")) obj.optInt("dac") == 1 else null,
                 adc = if (obj.has("adc")) obj.optInt("adc") == 1 else null,
                 ch = if (obj.has("ch")) obj.optInt("ch") else null,
@@ -229,6 +253,9 @@ data class JsonReply(
     val track: String? = null,
     val prc: String? = null,
     val adapt: Boolean? = null,
+    val adaptPct: Int? = null,
+    val adaptSt: Int? = null,
+    val adaptRef: Float? = null,
     val dac: Boolean? = null,
     val adc: Boolean? = null,
     val ch: Int? = null,

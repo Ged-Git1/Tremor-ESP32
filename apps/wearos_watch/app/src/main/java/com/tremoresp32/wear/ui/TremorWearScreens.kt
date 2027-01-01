@@ -796,6 +796,37 @@ private fun TuningScreen(state: TremorUiState) {
                         }
                     )
                 }
+                item {
+                    val adaptStName = TelemetrySample.adaptStateLabel(state.adaptSt)
+                    val adaptBg = if (!latest.adaptOn) ColorCardBg else when (state.adaptSt) {
+                        1 -> Color(0xFFB45309) // ATTACK (amber)
+                        2 -> Color(0xFF0369A1) // DECAY (sky)
+                        3 -> Color(0xFF15803D) // HOLD (emerald)
+                        4 -> Color(0xFFBE123C) // BACKOFF (rose)
+                        5 -> Color(0xFF0D9488) // STEADY (teal)
+                        else -> Color(0xFF334155) // INIT (slate)
+                    }
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
+                        enabled = connected,
+                        colors = ChipDefaults.secondaryChipColors(
+                            backgroundColor = adaptBg,
+                            contentColor = Color.White
+                        ),
+                        label = {
+                            Text(
+                                if (latest.adaptOn) "Adapt: ${state.adaptPct}% $adaptStName" else "Adapt: OFF",
+                                maxLines = 1
+                            )
+                        },
+                        secondaryLabel = if (latest.adaptOn) {
+                            { Text("Ref ${"%.2f".format(state.adaptRef)} • Pwr ${"%.2f".format(latest.bandPwr)}", fontSize = 10.sp) }
+                        } else {
+                            null
+                        }
+                    )
+                }
             }
 
             // Refresh JSON snapshot & show firmware version
@@ -1053,7 +1084,7 @@ private fun GuideScreen() {
             item {
                 GuideWearCard(
                     title = "Key Options",
-                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt: 20–100% (≥20 µs floor; resets on INT/Resume/Mode).\n• Cal 10s: FFT hold (output OFF)."
+                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt v2.0: 20–100% live %/state (OFF-win, ΔPwr guard, ≥20 µs floor).\n• Cal 10s: FFT hold (output OFF)."
                 )
             }
             item {

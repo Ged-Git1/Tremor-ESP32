@@ -453,7 +453,10 @@ private fun DashboardTab(
                     prcActive = state.prcActive,
                     medMaxUs = state.medMaxUs,
                     radMaxUs = state.radMaxUs,
-                    ulnMaxUs = state.ulnMaxUs
+                    ulnMaxUs = state.ulnMaxUs,
+                    adaptPct = state.adaptPct,
+                    adaptSt = state.adaptSt,
+                    adaptRef = state.adaptRef
                 )
             }
         }
@@ -510,7 +513,10 @@ private fun TpnsAdaptiveCard(
     prcActive: Boolean,
     medMaxUs: Int,
     radMaxUs: Int,
-    ulnMaxUs: Int
+    ulnMaxUs: Int,
+    adaptPct: Int,
+    adaptSt: Int,
+    adaptRef: Float
 ) {
     var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 180f)) }
     var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 180f)) }
@@ -537,8 +543,13 @@ private fun TpnsAdaptiveCard(
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp
                 )
+                val adaptStName = TelemetrySample.adaptStateLabel(adaptSt)
                 Text(
-                    "Ch: ${latest.muxChannelName}  •  Pwr: ${"%.2f".format(latest.bandPwr)}",
+                    if (latest.adaptOn) {
+                        "Ch: ${latest.muxChannelName}  •  Pwr: ${"%.2f".format(latest.bandPwr)}  •  $adaptPct% $adaptStName"
+                    } else {
+                        "Ch: ${latest.muxChannelName}  •  Pwr: ${"%.2f".format(latest.bandPwr)}"
+                    },
                     color = Color(0xFF2DD4BF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -705,7 +716,67 @@ private fun TpnsAdaptiveCard(
                         contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                ) { Text(if (latest.adaptOn) "Adapt: ON" else "Adapt: OFF", fontSize = 11.sp) }
+                ) { Text(if (latest.adaptOn) "Adapt: $adaptPct%" else "Adapt: OFF", fontSize = 11.sp) }
+            }
+
+            if (latest.adaptOn) {
+                val (badgeBg, badgeFg, barColor) = when (adaptSt) {
+                    1 -> Triple(Color(0xFF451A03), Color(0xFFFDE68A), Color(0xFFF59E0B)) // ATTACK
+                    2 -> Triple(Color(0xFF0C4A6E), Color(0xFFBAE6FD), Color(0xFF38BDF8)) // DECAY
+                    3 -> Triple(Color(0xFF052E16), Color(0xFFBBF7D0), Color(0xFF22C55E)) // HOLD
+                    4 -> Triple(Color(0xFF4C0519), Color(0xFFFECDD3), Color(0xFFFB7185)) // BACKOFF
+                    5 -> Triple(Color(0xFF134E4A), Color(0xFF99F6E4), Color(0xFF2DD4BF)) // STEADY
+                    else -> Triple(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFF94A3B8)) // INIT
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(badgeBg)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = TelemetrySample.adaptStateLabel(adaptSt),
+                            color = badgeFg,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF1E293B))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((adaptPct.coerceIn(20, 100) / 100f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(barColor)
+                        )
+                    }
+                    Text(
+                        text = "$adaptPct%",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ref ${"%.2f".format(adaptRef)}",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.sp
+                    )
+                }
             }
 
             Text(
@@ -2115,11 +2186,11 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     description = "Randomizes inter-pulse spacing (strict ≥ 25 ms / 40 Hz max floor) to reduce nerve habituation. Disabled (N/A) in FES, Phase Alt, SR Noise, and TAPS Alt."
                 )
                 GuideEntryRow(
-                    title = "Adapt (Closed-Loop Scaling)",
+                    title = "Adapt (Response-Aware ADAPT v2.0)",
                     badge = "20–100% (≥20 µs)",
                     badgeBg = Color(0xFF134E4A),
                     badgeFg = Color(0xFF99F6E4),
-                    description = "Automatically scales stimulation intensity up or down based on measured tremor band power, floored at 20 µs (never auto-zeros) and capped at your configured ceilings. Resets to 100% on mode switch, Resume, or manual intensity change."
+                    description = "Dual-timescale closed-loop controller (V8.6.1+): fast +5%/+10% attack on tremor flares, slow −5%/−10% decay when calm, quiet OFF-window sampling with artifact rejection & narrowband purity, auto session baseline, and ΔPwr guard (HOLD ≤ −15%, BACKOFF ≥ +15%). Shows live adaptPct, state badge & Ref. Floored at 20 µs and resets to 100% on mode switch, Resume, or manual intensity change."
                 )
                 GuideEntryRow(
                     title = "Per-Nerve Comfort Ceilings",

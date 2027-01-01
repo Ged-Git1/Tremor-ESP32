@@ -1,6 +1,11 @@
 // ============================================================================
-// TREMOR ESP32 — FIRMWARE V8.6.0-TPNS
+// TREMOR ESP32 — FIRMWARE V8.6.1-TPNS
 // ============================================================================
+// V8.6.1-TPNS = V8.6.0-TPNS + Response-Aware ADAPT v2.0:
+//   - Fast-attack / slow-decay dual-timescale controller (5% / 10% micro-steps)
+//   - OFF-window sampling (NEURO/TPNS/CR) + delta-power HOLD/BACKOFF guard
+//   - Artifact rejection (broadband motion gate, 4x outlier cap, BMFLC/SPLL purity)
+//   - Auto-refreshing session baseline (5 s blend w/ NVS cal_base + upward drift)
 // V8.6.0-TPNS = V8.4/V8.5 + Rev D Compact / Rev E Hardware Drivers:
 //   - Auto-detects MCP4728 quad DAC (0x60) for programmable peak current
 //     (CURR,0.5-10.0 mA) and dynamic HV rail trim (HV,74-80 V)
@@ -9,12 +14,12 @@
 //   - 3-channel PhotoMOS electrode mux (MED/RAD/ULN), TPNS 2-Ch / 3-Ch /
 //     tremor-phase-gated alternation (TPNS_PHASE, <=8 Hz)
 //   - 10 s postural-hold Goertzel FFT calibration (CAL), jitter (+/-35%,
-//     >=25 ms floor), closed-loop ADAPT scaling, session summary (GET_SUM),
+//     >=25 ms floor), closed-loop ADAPT v2.0 scaling, session summary (GET_SUM),
 //     unique eFuse MAC suffix, and SHA-256 verified BLE OTA
 //
 //  1. NEUROMODULATION MODE (Neupulse-style 5-20 Hz entrainment):
 //       - Default 10 Hz biphasic pulse train, 40 µs gentle starting width
-//         (titratable 20..500 µs via INT / INT+ / INT-).
+//         (titratable 20..180 µs via INT / INT+ / INT-).
 //       - 1 s ON / 2 s OFF comfort duty cycle (starts in 2 s OFF grace window
 //         on boot or mode switch before the first burst).
 //       - Toggle: hold BOTH EMD buttons (D2+D3) for 2 s, or BLE command.
@@ -22,16 +27,16 @@
 //  2. BLE COMMAND CHANNEL (RX characteristic, semicolon-separated):
 //       MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TOGGLE; MUX,MED|RAD|ULN|OFF|AUTO
 //       PAUSE[,0|1|TOGGLE]; SUSPEND[,0|1]; RESUME; EMD,10-120; PHASE,0-359
-//       INT,20-500; INT_CH,MED|RAD|ULN,20-500; FREQ,5-20; JITTER,0|1|TOGGLE
-//       ADAPT,0|1|TOGGLE; ADAPT_SEC,60-600; CAL; CAL_ABORT; GET_SUM
+//       INT,20-500; INT_CH,MED|RAD|ULN,20-180; FREQ,5-20; JITTER,0|1|TOGGLE
+//       ADAPT,0|1|TOGGLE; ADAPT_SEC,15-600; CAL; CAL_ABORT; GET_SUM
 //       CURR,0.5-10.0; HV,74-80; OPENLEAD,0|1|TOGGLE; GET; HELP; PING
 //       OTA_BEGIN,<bytes>,<sha256>; OTA_END; OTA_ABORT
-//       Telemetry CSV on TX characteristic (28 fields):
+//       Telemetry CSV on TX characteristic (30 fields):
 //         tremorAcc, trackedHz, locked, emdMs, intensityLimitUs, triggering,
 //         activePulseWidthUs, hvBusVolts, armed, fault, neuromodMode, standby,
 //         paused, suspended, battMv, battPct, chgState, sessionRemSec,
 //         gyroMag, bandPwr, domAxis, muxCh, jitterOn, adaptOn,
-//         dacPresent, adcPresent, senseTapMv, contactOk
+//         dacPresent, adcPresent, senseTapMv, contactOk, adaptPct, adaptSt
 // ============================================================================
 
 #include <Wire.h>
@@ -85,7 +90,7 @@
 // ============================================================================
 // FIRMWARE VERSION & UNIQUE DEVICE IDENTITY (eFuse MAC suffix)
 // ============================================================================
-#define FIRMWARE_VERSION "V8.6.0-TPNS"
+#define FIRMWARE_VERSION "V8.6.1-TPNS"
 char deviceIdHex[5] = "0000";
 char bleDeviceName[32] = "Tremor-S3-" FIRMWARE_VERSION;
 
@@ -322,6 +327,8 @@ struct {
   bool adcPresent;
   int senseTapMv;
   bool contactOk;
+  uint8_t adaptPct;
+  uint8_t adaptSt;
 } telemetryData;
 
 // ============================================================================
@@ -364,16 +371,25 @@ const float CAL_FREQ_START_HZ = 4.0f;
 const float CAL_FREQ_STEP_HZ  = 0.25f;
 
 volatile uint8_t jitterEnabled = 0;             // 0=fixed interval, 1=uniform +/-35% jitter (>=25ms floor)
-const uint8_t ADAPT_SCALE_MIN_PCT = 20;         // Never auto-zero below 20% (and always >= MIN_PULSE_US)
-volatile uint8_t adaptEnabled  = 0;             // 0=manual, 1=closed-loop intensity scaling (20%..100%)
-volatile uint16_t adaptIntervalSec = 60;        // 60..600 s update cadence
-volatile uint8_t adaptScalePct = 100;           // 20%..100% (floored at MIN_PULSE_US = 20 us; never auto-zeros)
-volatile bool adaptResetPending = false;        // Core 0 sets on mode/INT/RESUME; Core 1 clears accumulator
+const uint8_t  ADAPT_SCALE_MIN_PCT       = 20;   // Never auto-zero below 20% (and always >= MIN_PULSE_US)
+const uint16_t ADAPT_BASE_SAMPLES        = 500;  // 5 s continuous / ~8.5 s rhythmic clean-OFF baseline snapshot
+const uint16_t ADAPT_EVAL_SAMPLES        = 500;  // ~5-8.5 s post-step delta-Pwr evaluation window
+const uint16_t ADAPT_HOLD_SAMPLES        = 1000; // ~10-17 s sweet-spot hold when delta-Pwr <= -15%
+const uint16_t ADAPT_BACKOFF_SAMPLES     = 1500; // ~15-25 s backoff cooldown when delta-Pwr >= +15%
+const uint16_t ADAPT_ATTACK_TICK_SAMPLES = 100;  // 1.0 s continuous / ~1.7 s rhythmic smooth ramp cadence
+volatile uint8_t  adaptEnabled           = 0;    // 0=manual, 1=closed-loop ADAPT v2.0 scaling (20%..100%)
+volatile uint16_t adaptIntervalSec       = 60;   // 15..600 s slow-decay cadence
+volatile uint8_t  adaptScalePct          = 100;  // 20%..100% (floored at MIN_PULSE_US = 20 us; never auto-zeros)
+volatile float    adaptSessionRef        = 0.8f; // Auto-refreshed session baseline (blended with cal_base)
+volatile uint8_t  adaptState             = 0;    // 0=INIT, 1=ATTACK, 2=DECAY, 3=HOLD, 4=BACKOFF, 5=STEADY
+volatile bool     adaptCalRefRefresh     = false;
+volatile bool     adaptResetPending      = false; // Core 0 sets on mode/INT/RESUME; Core 1 clears state
 volatile int nerveMaxPulseUs[3] = {100, 100, 100}; // Per-nerve ceilings: [0]=MED, [1]=RAD, [2]=ULN
 volatile bool nerveOverrideSet[3] = {false, false, false};
 
 static void resetAdaptScale() {
   adaptScalePct = 100;
+  adaptState = 0;
   adaptResetPending = true;
 }
 
@@ -381,7 +397,8 @@ static int applyAdaptScale(int chMaxUs, int ceiling) {
   int clamped = constrain(chMaxUs, MIN_PULSE_US, ceiling);
   if (!adaptEnabled) return clamped;
   int scaled = (clamped * (int)adaptScalePct) / 100;
-  return constrain(scaled, MIN_PULSE_US, clamped);
+  int rounded = ((scaled + 2) / 5) * 5;
+  return constrain(rounded, MIN_PULSE_US, clamped);
 }
 
 static int applyBurstRamp(int targetUs, uint16_t sampleInOnWin) {
@@ -865,14 +882,14 @@ void handleBleCommand(char *cmd) {
       bleNotify(resp);
     } else if (!strncasecmp(tok, "ADAPT_SEC,", 10)) {
       int sec = atoi(tok + 10);
-      if (sec >= 60 && sec <= 600) {
+      if (sec >= 15 && sec <= 600) {
         adaptIntervalSec = (uint16_t)sec;
         markPendingSave();
         char resp[56];
         snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptSec\":%d}", sec);
         bleNotify(resp);
       } else {
-        bleNotify("{\"ok\":0,\"err\":\"ADAPT_SEC range 60-600\"}");
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_SEC range 15-600\"}");
       }
     } else if (!strncasecmp(tok, "TRACK,", 6)) {
       char *arg = tok + 6;
@@ -1103,9 +1120,10 @@ void handleBleCommand(char *cmd) {
       bleNotify(resp);
 
       snprintf(resp, sizeof(resp),
-        "{\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d,\"ramp\":%d,\"track\":\"%s\",\"prc\":%d}",
+        "{\"battMv\":%d,\"battPct\":%d,\"chgState\":%d,\"sessionRemSec\":%d,\"ramp\":%d,\"track\":\"%s\",\"prc\":%d,\"adaptPct\":%u,\"adaptRef\":%.2f,\"adaptSt\":%u}",
         (int)currentBattMv, (int)currentBattPct, (int)currentChgState, getSessionRemainingSec(),
-        rampEnabled ? 1 : 0, trackerModeName(trackerMode), prcActive ? 1 : 0);
+        rampEnabled ? 1 : 0, trackerModeName(trackerMode), prcActive ? 1 : 0,
+        (unsigned)adaptScalePct, (float)adaptSessionRef, (unsigned)adaptState);
       bleNotify(resp);
 
       if (systemFault) {
@@ -1892,6 +1910,7 @@ void vControlTask(void *pvParameters) {
         }
         calPeakHz = bestHz;
         calBaselinePower = fmaxf(bestTfd, 0.25f);
+        adaptCalRefRefresh = true;
         calSeedHzPending = bestHz;
         neuroFreqHz = (uint8_t)constrain((int)(bestHz + 0.5f), NEURO_FREQ_MIN_HZ, NEURO_FREQ_MAX_HZ);
         markPendingSave();
@@ -1902,9 +1921,11 @@ void vControlTask(void *pvParameters) {
     }
 
     float bpOut[6];
+    float linTotalSq = 0.0f;
     for (int ax = 0; ax < 3; ax++) {
       grav[ax] = (0.97f * grav[ax]) + (0.03f * rawG[ax]);
       float linAccel = (rawG[ax] - grav[ax]) * 9.81f;
+      linTotalSq += linAccel * linAccel;
       float w = linAccel - (a1 * bp_w1[ax]) - (a2 * bp_w2[ax]);
       bpOut[ax] = (b0 * w) + (b1 * bp_w1[ax]) + (b2 * bp_w2[ax]);
       bp_w2[ax] = bp_w1[ax];
@@ -1936,6 +1957,7 @@ void vControlTask(void *pvParameters) {
     float accelBandPwr = rmsSq[0] + rmsSq[1] + rmsSq[2];
     float gyroBandPwr  = rmsSq[3] + rmsSq[4] + rmsSq[5];
     float bandPwr = (trackSnap >= 1) ? fmaxf(accelBandPwr, gyroBandPwr) : accelBandPwr;
+    bool isMotionArtifact = (linTotalSq > 9.0f) && (linTotalSq > 16.0f * (accelBandPwr + 0.25f));
     currentBandPower = bandPwr;
     float denom = fmaxf(tremorAmp, 0.5f);
 
@@ -1943,6 +1965,7 @@ void vControlTask(void *pvParameters) {
     float bmflcTheta = theta;
     float bmflcHz = integrator / (2.0f * PI);
     bool bmflcLocked = false;
+    float bmflcPurity = 0.0f;
     if (trackSnap == 2) {
       float yHat = 0.0f, yQuad = 0.0f;
       bmRenormCnt++;
@@ -1964,15 +1987,23 @@ void vControlTask(void *pvParameters) {
       }
       float err = constrain(x - yHat, -3.0f, 3.0f);
       float sumW = 0.0f, sumWF = 0.0f;
+      float bmBinW[BMFLC_BINS];
       for (int k = 0; k < BMFLC_BINS; k++) {
         bmA[k] = BMFLC_LEAK * bmA[k] + BMFLC_MU * err * bmCos[k];
         bmB[k] = BMFLC_LEAK * bmB[k] + BMFLC_MU * err * bmSin[k];
         float wSq = bmA[k] * bmA[k] + bmB[k] * bmB[k];
+        bmBinW[k] = wSq;
         sumW += wSq;
         sumWF += wSq * bmFreq[k];
       }
       if (sumW > 1e-4f) {
         bmflcHz = constrain(sumWF / sumW, F_MIN, F_MAX);
+        float maxPairW = 0.0f;
+        for (int k = 0; k < BMFLC_BINS - 1; k++) {
+          float pairW = bmBinW[k] + bmBinW[k + 1];
+          if (pairW > maxPairW) maxPairW = pairW;
+        }
+        bmflcPurity = constrain((maxPairW / sumW - 0.15f) / 0.50f, 0.0f, 1.0f);
       }
       bmflcTheta = atan2f(yHat, yQuad);
       if (bmflcTheta < 0.0f) bmflcTheta += 2.0f * PI;
@@ -1999,6 +2030,8 @@ void vControlTask(void *pvParameters) {
 
     inPhaseLpf = (0.92f * inPhaseLpf) + (0.08f * inPhase);
     quadErrLpf = (0.92f * quadErrLpf) + (0.08f * phaseError);
+    float spllPurity = (fabsf(quadErrLpf) < 0.35f) ? constrain(inPhaseLpf / 0.45f, 0.0f, 1.0f) : 0.0f;
+    float spectralPurity = (trackSnap == 2) ? bmflcPurity : spllPurity;
 
     integrator += (KI * phaseError) * (1.0f / FS);
     integrator = constrain(integrator, W_MIN, W_MAX);
@@ -2174,55 +2207,7 @@ void vControlTask(void *pvParameters) {
       }
     }
 
-    // Session statistics + closed-loop ADAPT intensity hysteresis (every adaptIntervalSec)
-    static uint16_t secSampleCnt = 0;
-    static uint32_t adaptTickCnt = 0;
-    static float adaptPwrAccum = 0.0f;
-    static uint32_t adaptPwrCnt = 0;
-    if (!suppressed && !calActive) {
-      portENTER_CRITICAL(&statsMux);
-      if (++secSampleCnt >= 100) {
-        secSampleCnt = 0;
-        sessActiveSec++;
-      }
-      sessPowerSum += bandPwr;
-      sessPowerSamples++;
-      if (bandPwr > sessPeakPower) sessPeakPower = bandPwr;
-      portEXIT_CRITICAL(&statsMux);
-
-      if (adaptResetPending) {
-        adaptResetPending = false;
-        adaptTickCnt = 0;
-        adaptPwrAccum = 0.0f;
-        adaptPwrCnt = 0;
-        adaptScalePct = 100;
-      }
-
-      if (adaptEnabled) {
-        adaptPwrAccum += bandPwr;
-        adaptPwrCnt++;
-        if (++adaptTickCnt >= (uint32_t)adaptIntervalSec * 100UL) {
-          float rollPwr = (adaptPwrCnt > 0) ? (adaptPwrAccum / (float)adaptPwrCnt) : 0.0f;
-          float ref = fmaxf((float)calBaselinePower, 0.50f);
-          if (rollPwr < 0.35f * ref && adaptScalePct > ADAPT_SCALE_MIN_PCT) {
-            adaptScalePct = (adaptScalePct >= (ADAPT_SCALE_MIN_PCT + 20)) ? (adaptScalePct - 20) : ADAPT_SCALE_MIN_PCT;
-          } else if (rollPwr > 0.75f * ref && adaptScalePct < 100) {
-            adaptScalePct = (adaptScalePct <= 80) ? (adaptScalePct + 20) : 100;
-          }
-          adaptTickCnt = 0;
-          adaptPwrAccum = 0.0f;
-          adaptPwrCnt = 0;
-        }
-      } else {
-        adaptTickCnt = 0;
-        adaptPwrAccum = 0.0f;
-        adaptPwrCnt = 0;
-        adaptScalePct = 100;
-      }
-    }
-
-    int activePulseWidth = MIN_PULSE_US;
-    bool rawTrigger;
+    // TPNS pattern state (hoisted above ADAPT v2.0 so crCycleIdx is visible to OFF-window gate)
     static uint8_t tpnsStep = 0;
     static uint8_t crOrder[3] = {1, 2, 3};
     static uint8_t crCycleIdx = 0;
@@ -2237,6 +2222,191 @@ void vControlTask(void *pvParameters) {
       tapsTick = 0;
       tapsSide = 0;
     }
+
+    // Session statistics + ADAPT v2.0 response-aware closed-loop controller
+    static uint16_t secSampleCnt = 0;
+    static float    adaptShortEma = 0.0f;
+    static float    adaptFastEma = 0.0f;
+    static float    adaptSlowAccum = 0.0f;
+    static uint32_t adaptSlowCnt = 0;
+    static uint16_t adaptAttackCnt = 0;
+    static bool     adaptEvalActive = false;
+    static float    adaptEvalAccum = 0.0f;
+    static uint16_t adaptEvalCnt = 0;
+    static float    adaptPrevStepPwr = 0.0f;
+    static uint16_t adaptHoldRemaining = 0;
+    static uint16_t adaptBackoffRemaining = 0;
+    static bool     adaptBaseDone = false;
+    static uint16_t adaptBaseSamples = 0;
+    static float    adaptBaseSum = 0.0f;
+    if (!suppressed && !calActive) {
+      portENTER_CRITICAL(&statsMux);
+      if (++secSampleCnt >= 100) {
+        secSampleCnt = 0;
+        sessActiveSec++;
+      }
+      sessPowerSum += bandPwr;
+      sessPowerSamples++;
+      if (bandPwr > sessPeakPower) sessPeakPower = bandPwr;
+      portEXIT_CRITICAL(&statsMux);
+
+      if (adaptResetPending || !adaptEnabled) {
+        adaptResetPending = false;
+        adaptShortEma = 0.0f;
+        adaptFastEma = 0.0f;
+        adaptSlowAccum = 0.0f;
+        adaptSlowCnt = 0;
+        adaptAttackCnt = 0;
+        adaptEvalActive = false;
+        adaptEvalAccum = 0.0f;
+        adaptEvalCnt = 0;
+        adaptPrevStepPwr = 0.0f;
+        adaptHoldRemaining = 0;
+        adaptBackoffRemaining = 0;
+        adaptBaseDone = false;
+        adaptBaseSamples = 0;
+        adaptBaseSum = 0.0f;
+        adaptSessionRef = fmaxf((float)calBaselinePower, 0.35f);
+        adaptScalePct = 100;
+        adaptState = 0;
+      }
+
+      if (adaptEnabled) {
+        if (adaptCalRefRefresh) {
+          adaptCalRefRefresh = false;
+          adaptSessionRef = constrain((float)calBaselinePower, 0.25f, 8.0f);
+          adaptBaseDone = true;
+        }
+
+        // #14: Sample strictly in quiet OFF windows during rhythmic modes to avoid twitch artifact
+        bool hasRhythmicOffWin = (modeSnap && (patSnap == 0 || patSnap == 2 || patSnap == 3 || patSnap == 5));
+        bool adaptSampleAllowed = !isMotionArtifact && (
+          !hasRhythmicOffWin ||
+          (patSnap == 5 && crCycleIdx >= 3) ||
+          (neuroScheduleSample >= (NEURO_ON_SAMPLES + 25))
+        );
+
+        if (adaptSampleAllowed) {
+          // #15: Outlier cap (<= 4x ref) + narrowband spectral purity weighting
+          float curRef = fmaxf((float)adaptSessionRef, 0.25f);
+          float rawClamped = fminf(bandPwr, 4.0f * curRef);
+          float cleanPwr = rawClamped * (0.25f + 0.75f * spectralPurity);
+
+          if (!adaptBaseDone) {
+            // #16: Auto session-start baseline (blended 65% live / 35% saved cal_base)
+            adaptBaseSum += cleanPwr;
+            if (++adaptBaseSamples >= ADAPT_BASE_SAMPLES) {
+              float initPwr = adaptBaseSum / (float)adaptBaseSamples;
+              float blended = 0.65f * initPwr + 0.35f * fmaxf((float)calBaselinePower, 0.35f);
+              adaptSessionRef = constrain(blended, 0.25f, 8.0f);
+              adaptShortEma = initPwr;
+              adaptFastEma = initPwr;
+              adaptBaseDone = true;
+              adaptState = 5;
+              Serial.printf("[ADAPT] Session baseline=%.2f (init=%.2f, cal=%.2f)\n",
+                            (float)adaptSessionRef, initPwr, (float)calBaselinePower);
+            }
+          } else {
+            // Upward-only slow baseline drift so suppression is never normalized away
+            if (adaptFastEma > 1.6f * curRef) {
+              float nextRef = curRef + 0.0002f * (0.85f * adaptFastEma - curRef);
+              adaptSessionRef = fminf(8.0f, nextRef);
+              curRef = adaptSessionRef;
+            }
+
+            // #13: Fast-attack (1 s short EMA + ~3 s fast EMA) + slow-decay accumulator
+            adaptShortEma = (0.99f * adaptShortEma) + (0.01f * cleanPwr);
+            adaptFastEma  = (0.9967f * adaptFastEma) + (0.0033f * cleanPwr);
+            adaptSlowAccum += cleanPwr;
+            adaptSlowCnt++;
+
+            // #14: Post-step delta-Pwr evaluation window (HOLD sweet spot / BACKOFF rebound)
+            if (adaptEvalActive) {
+              adaptEvalAccum += cleanPwr;
+              if (++adaptEvalCnt >= ADAPT_EVAL_SAMPLES) {
+                float evalPwr = adaptEvalAccum / (float)adaptEvalCnt;
+                float deltaRatio = (evalPwr - adaptPrevStepPwr) / fmaxf(adaptPrevStepPwr, 0.10f);
+                if (deltaRatio <= -0.15f) {
+                  adaptHoldRemaining = ADAPT_HOLD_SAMPLES;
+                  adaptState = 3;
+                  Serial.printf("[ADAPT] HOLD pct=%u%% (delta=%.0f%%)\n",
+                                (unsigned)adaptScalePct, deltaRatio * 100.0f);
+                } else if (deltaRatio >= 0.15f && evalPwr > 0.50f * curRef) {
+                  uint8_t nextPct = (adaptScalePct >= (ADAPT_SCALE_MIN_PCT + 10))
+                                    ? (uint8_t)(adaptScalePct - 10) : ADAPT_SCALE_MIN_PCT;
+                  adaptScalePct = nextPct;
+                  adaptBackoffRemaining = ADAPT_BACKOFF_SAMPLES;
+                  adaptSlowAccum = 0.0f;
+                  adaptSlowCnt = 0;
+                  adaptState = 4;
+                  Serial.printf("[ADAPT] BACKOFF pct=%u%% (delta=+%.0f%%)\n",
+                                (unsigned)adaptScalePct, deltaRatio * 100.0f);
+                } else {
+                  adaptState = 5;
+                }
+                adaptEvalActive = false;
+                adaptEvalAccum = 0.0f;
+                adaptEvalCnt = 0;
+              }
+            }
+
+            if (adaptHoldRemaining > 0) {
+              if (adaptFastEma > 1.50f * curRef) {
+                adaptHoldRemaining = 0;
+              } else {
+                adaptHoldRemaining--;
+              }
+            }
+            if (adaptBackoffRemaining > 0) adaptBackoffRemaining--;
+
+            // #13: Fast attack ramp-up (+5% or +10% micro-steps on tremor flare)
+            // Single-step eval pauses further attacks ONLY once short EMA settles near fast EMA
+            if (++adaptAttackCnt >= ADAPT_ATTACK_TICK_SAMPLES) {
+              adaptAttackCnt = 0;
+              if (adaptFastEma > 0.75f * curRef && adaptScalePct < 100 &&
+                  !adaptEvalActive && adaptBackoffRemaining == 0 && adaptHoldRemaining == 0) {
+                uint8_t stepUp = (adaptFastEma > 1.25f * curRef || adaptShortEma > 1.25f * curRef) ? 10 : 5;
+                adaptScalePct = (adaptScalePct <= (uint8_t)(100 - stepUp))
+                                ? (uint8_t)(adaptScalePct + stepUp) : 100;
+                adaptSlowAccum = 0.0f;
+                adaptSlowCnt = 0;
+                adaptState = 1;
+                if (adaptShortEma <= 1.20f * fmaxf(adaptFastEma, 0.05f)) {
+                  adaptEvalActive = true;
+                  adaptEvalAccum = 0.0f;
+                  adaptEvalCnt = 0;
+                  adaptPrevStepPwr = fmaxf(adaptShortEma, adaptFastEma);
+                }
+                Serial.printf("[ADAPT] ATTACK pct=%u%% (ema=%.2f short=%.2f ref=%.2f)\n",
+                              (unsigned)adaptScalePct, adaptFastEma, adaptShortEma, curRef);
+              }
+            }
+
+            // #13: Slow decay step-down (-5% or -10% micro-steps, floored at 20% / >=20 us)
+            uint32_t decayTarget = (uint32_t)constrain((int)adaptIntervalSec, 15, 600) *
+                                   (hasRhythmicOffWin ? 55UL : 100UL);
+            if (adaptSlowCnt >= decayTarget) {
+              float slowAvg = adaptSlowAccum / (float)adaptSlowCnt;
+              if (slowAvg < 0.35f * curRef && adaptScalePct > ADAPT_SCALE_MIN_PCT && !adaptEvalActive) {
+                uint8_t stepDown = (slowAvg < 0.15f * curRef) ? 10 : 5;
+                adaptScalePct = (adaptScalePct >= (uint8_t)(ADAPT_SCALE_MIN_PCT + stepDown))
+                                ? (uint8_t)(adaptScalePct - stepDown) : ADAPT_SCALE_MIN_PCT;
+                adaptState = 2;
+                Serial.printf("[ADAPT] DECAY pct=%u%% (avg=%.2f ref=%.2f)\n",
+                              (unsigned)adaptScalePct, slowAvg, curRef);
+              } else if (!adaptEvalActive && adaptHoldRemaining == 0 && adaptBackoffRemaining == 0) {
+                adaptState = 5;
+              }
+              adaptSlowAccum = 0.0f;
+              adaptSlowCnt = 0;
+            }
+          }
+        }
+      }
+    }
+
+    int activePulseWidth = MIN_PULSE_US;
+    bool rawTrigger;
 
     // Apply manual bench MUX override exclusively on Core 1 (when safe)
     if (!systemFault && !userSuspended && muxManualOverride && muxChannel != muxManualTarget) {
@@ -2493,6 +2663,8 @@ void vControlTask(void *pvParameters) {
       telemetryData.adcPresent = ads1015Present;
       telemetryData.senseTapMv = senseTapMv;
       telemetryData.contactOk = contactOk;
+      telemetryData.adaptPct = adaptScalePct;
+      telemetryData.adaptSt = adaptState;
       xSemaphoreGive(telemetryMutex);
     }
 
@@ -2786,10 +2958,10 @@ void vTelemetryTask(void *pvParameters) {
         int bpct = currentBattPct;
         uint8_t chg = currentChgState;
         int remSec = getSessionRemainingSec();
-        // CSV fields 1-24 unchanged (backwards-compatible); 25-28 appended:
-        // ...,dacPresent,adcPresent,senseTapMv,contactOk
+        // CSV fields 1-28 unchanged (backwards-compatible); 29-30 appended:
+        // ...,adaptPct,adaptSt
         snprintf(txString, sizeof(txString),
-                 "%.2f,%.2f,%d,%.0f,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d\n",
+                 "%.2f,%.2f,%d,%.0f,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%u,%u\n",
                  telemetryData.tremorAcc, telemetryData.trackedHz, telemetryData.locked ? 1 : 0,
                  telemetryData.emdMs, telemetryData.intensityLimitUs, telemetryData.triggering ? 1 : 0,
                  telemetryData.triggering ? telemetryData.activePulseWidthUs : 0, hvSnap,
@@ -2800,7 +2972,8 @@ void vTelemetryTask(void *pvParameters) {
                  telemetryData.gyroMag, telemetryData.bandPwr, (int)telemetryData.domAxis,
                  (int)telemetryData.muxCh, telemetryData.jitterOn ? 1 : 0, telemetryData.adaptOn ? 1 : 0,
                  telemetryData.dacPresent ? 1 : 0, telemetryData.adcPresent ? 1 : 0,
-                 telemetryData.senseTapMv, telemetryData.contactOk ? 1 : 0);
+                 telemetryData.senseTapMv, telemetryData.contactOk ? 1 : 0,
+                 (unsigned)telemetryData.adaptPct, (unsigned)telemetryData.adaptSt);
         xSemaphoreGive(telemetryMutex);
         haveData = true;
       }
@@ -3113,7 +3286,7 @@ void setup() {
   rampEnabled = prefs.getUInt("ramp", 0) ? 1 : 0;
   trackerMode = (uint8_t)constrain((int)prefs.getUInt("track", 0), 0, 2);
   adaptEnabled = prefs.getUInt("adapt", 0) ? 1 : 0;
-  adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 60, 600);
+  adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 15, 600);
   int nerveDef = min((int)max_pulse_us, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[0] = constrain(prefs.getInt("np0", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);

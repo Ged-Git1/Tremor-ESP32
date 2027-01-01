@@ -35,6 +35,9 @@ data class TelemetrySample(
     val adcPresent: Boolean = false,
     val senseTapMv: Int = 0,
     val contactOk: Boolean = true,
+    val adaptPct: Int = 100,
+    val adaptSt: Int = 0,
+    val hasAdaptLive: Boolean = false,
     val deviceId: String = "",
     val timestampMs: Long = System.currentTimeMillis()
 ) {
@@ -42,6 +45,7 @@ data class TelemetrySample(
     val isCharging: Boolean get() = chgState == 1
     val isChargeFull: Boolean get() = chgState == 2
     val isUsbConnected: Boolean get() = chgState >= 1
+    val adaptStateName: String get() = adaptStateLabel(adaptSt)
     val muxChannelName: String
         get() = when (muxCh) {
             1 -> "MED"
@@ -57,7 +61,7 @@ data class TelemetrySample(
 
     fun toCsvRow(): String = String.format(
         Locale.US,
-        "%d,%.3f,%.2f,%d,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%s",
+        "%d,%.3f,%.2f,%d,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%s,%d,%d",
         timestampMs,
         tremorAcc,
         trackedHz,
@@ -87,12 +91,23 @@ data class TelemetrySample(
         if (adcPresent) 1 else 0,
         senseTapMv,
         if (contactOk) 1 else 0,
-        deviceId
+        deviceId,
+        adaptPct.coerceIn(20, 100),
+        adaptSt.coerceIn(0, 5)
     )
 
     companion object {
         const val CSV_HEADER =
-            "timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec,gyroMag,bandPwr,domAxis,muxCh,jitterOn,adaptOn,dacPresent,adcPresent,senseTapMv,contactOk,deviceId"
+            "timestampMs,tremorAcc,trackedHz,locked,emdMs,intensityLimitUs,triggering,activePulseWidthUs,hvBusVolts,armed,fault,neuromodMode,standby,paused,suspended,battMv,battPct,chgState,sessionRemSec,gyroMag,bandPwr,domAxis,muxCh,jitterOn,adaptOn,dacPresent,adcPresent,senseTapMv,contactOk,deviceId,adaptPct,adaptSt"
+
+        fun adaptStateLabel(code: Int): String = when (code) {
+            1 -> "ATTACK"
+            2 -> "DECAY"
+            3 -> "HOLD"
+            4 -> "BACKOFF"
+            5 -> "STEADY"
+            else -> "INIT"
+        }
     }
 }
 
@@ -140,6 +155,9 @@ data class TremorUiState(
     val targetCurrentMa: Float = 8.0f,
     val targetHvVolts: Float = 80.0f,
     val openLeadGuard: Boolean = true,
+    val adaptPct: Int = 100,
+    val adaptSt: Int = 0,
+    val adaptRef: Float = 0.8f,
     val presets: List<TremorPreset?> = List(PresetStore.SLOT_COUNT) { null },
     val sessionHistory: List<SessionSummaryEntry> = emptyList(),
     val showComfortPrompt: Boolean = false,
@@ -204,6 +222,9 @@ data class JsonReply(
     val track: String? = null,
     val prc: String? = null,
     val adapt: Boolean? = null,
+    val adaptPct: Int? = null,
+    val adaptSt: Int? = null,
+    val adaptRef: Float? = null,
     val dac: Boolean? = null,
     val adc: Boolean? = null,
     val ch: Int? = null,
@@ -254,6 +275,9 @@ object TremorTelemetryParser {
                 adcPresent = parts.getOrNull(25) == "1",
                 senseTapMv = parts.getOrNull(26)?.toIntOrNull() ?: 0,
                 contactOk = parts.getOrNull(27)?.let { it == "1" } ?: true,
+                adaptPct = (parts.getOrNull(28)?.toIntOrNull() ?: 100).coerceIn(20, 100),
+                adaptSt = (parts.getOrNull(29)?.toIntOrNull() ?: 0).coerceIn(0, 5),
+                hasAdaptLive = parts.size >= 30,
                 timestampMs = System.currentTimeMillis()
             )
         } catch (_: Exception) {
@@ -287,6 +311,9 @@ object TremorTelemetryParser {
                     }
                 } else null,
                 adapt = if (obj.has("adapt")) obj.optInt("adapt") == 1 else null,
+                adaptPct = if (obj.has("adaptPct")) obj.optInt("adaptPct").coerceIn(20, 100) else null,
+                adaptSt = if (obj.has("adaptSt")) obj.optInt("adaptSt").coerceIn(0, 5) else null,
+                adaptRef = if (obj.has("adaptRef")) obj.optDouble("adaptRef").toFloat() else null,
                 dac = if (obj.has("dac")) obj.optInt("dac") == 1 else null,
                 adc = if (obj.has("adc")) obj.optInt("adc") == 1 else null,
                 ch = if (obj.has("ch")) obj.optInt("ch") else null,

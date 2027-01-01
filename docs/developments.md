@@ -92,6 +92,57 @@
 
 ---
 
+## Tier 4 — Next-Generation Closed-Loop Adaptive Control (Response-Aware `ADAPT v2`)
+
+> **Current Baseline (`V8.6.0-TPNS`):** `ADAPT` averages raw `bandPwr` once every `adaptIntervalSec` (`60 s` default) against a static NVS `calBaselinePower` and steps `adaptScalePct` by a coarse `±20%` (`< 0.35×` down, `> 0.75×` up, range `20–100%`, floored at `MIN_PULSE_US = 20 µs`). Because it tracks only *average level* once per minute and adjusts *one knob*, it cannot yet distinguish whether stimulation actually suppressed tremor, caused rebound/twitch artifact, or encountered a hand bump.
+
+### 13. Fast-Attack / Slow-Decay Dual-Timescale Controller & Smooth Stepping — ✅ Implemented (`V8.6.1-TPNS` / `ADAPT v2.0`)
+- **Status:** Implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) using dual EMAs (`adaptShortEma` `τ ≈ 1 s` + `adaptFastEma` `τ ≈ 3 s`), `+5%`/`+10%` fast attack cadence (`1 s` continuous / `~1.7 s` rhythmic), `−5%`/`−10%` slow decay micro-steps (widened `ADAPT_SEC,15-600`, default `60 s`), and `5 µs`-rounded `applyAdaptScale()` floored strictly at `20%` / `≥ 20 µs`.
+- **Suggestion:** Replace the single `60 s` `±20%` timer with dual timescales:
+  - **Fast attack (`2–5 s` EMA):** Rapidly ramp intensity back up (`+5%/s` or proportional PI step) when a sudden postural/action tremor spike exceeds threshold.
+  - **Slow decay (`30–60 s` sustained quiet):** Step down gently in fine **`5%` / `5 µs` micro-steps** only after prolonged calm.
+- **Reasoning:** Eliminates the `2–3 minute` climb delay during sudden tremor flares while preventing abrupt `20%` "pumping" sensations on the skin.
+
+### 14. Response-to-Response Effectiveness Tracking (OFF-Window Sampling, `ΔPwr` Guard & Per-Nerve Weighting) — 🟡 Partially Implemented (`V8.6.1-TPNS` / `ADAPT v2.0`)
+- **Status:** **`OFF`-window sampling** (`NEURO` / `TPNS` / `CR 3-Ch` skipping `ON` + `250 ms` ring-down) and **single-step `ΔPwr` response guard** (`HOLD` for `1000` samples when `ΔPwr ≤ −15%`, `BACKOFF −10%` + `1500`-sample cooldown when `ΔPwr ≥ +15%`, settle-gated via `adaptShortEma`) are implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino). *Per-nerve response weighting across `MED`/`RAD`/`ULN` remains proposed.*
+- **Suggestion:**
+  - **Measure strictly in `OFF` windows (`NEURO` / `TPNS`):** Sample residual tremor during the `2 s OFF` (or `CR 3-Ch` silent reset) periods rather than during `1 s ON` bursts to avoid evoked-muscle-twitch IMU artifact inflating `bandPwr`.
+  - **Delta-response guard (`ΔPwr`):** After every upward intensity step, compare the next quiet window's tremor power against the prior window — **hold** the sweet spot if tremor drops (`ΔPwr < −15%`), or **back off `−10%`** if tremor worsens immediately after an increase (`ΔPwr > +15%`).
+  - **Per-nerve response weighting (`TPNS 2-Ch / 3-Ch`):** Track post-burst tremor suppression separately after `MED`, `RAD`, and `ULN` bursts and bias intensity or burst share toward the strongest-responding nerve(s).
+- **Reasoning:** Turns `ADAPT` from a passive level thermostat into a cause-and-effect closed-loop controller that avoids positive-feedback over-stimulation and isolates true carryover relief.
+
+### 15. Artifact Rejection & Narrowband Tremor Purity — ✅ Implemented (`V8.6.1-TPNS` / `ADAPT v2.0`)
+- **Status:** Implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) with broadband motion-artifact gating (`linTotalSq > 9 && > 16×(accelBandPwr + 0.25)`), `4× ref` outlier clamping, and `0.25 + 0.75 × spectralPurity` weighting (adjacent-bin `BMFLC` peak-pair ratio or `SPLL` lock coherence).
+- **Suggestion:** Add outlier clamping (e.g., cap single-sample contributions at `≤ 4× ref`) or take the **median of `5 s` sub-windows**, gate out `< 2.5 Hz` gross voluntary motion, and weight adaptation by **narrowband spectral purity** (`peak_bin / total_band`) computed from the existing `17`-bin `BMFLC` oscillator bank.
+- **Reasoning:** Real tremor concentrates power in `1–2` adjacent frequency bins, whereas hand bumps, typing, and walking spread broadband energy. Filtering out transient artifacts prevents false upward escalations.
+
+### 16. Auto-Refreshing Session Baseline — ✅ Implemented (`V8.6.1-TPNS` / `ADAPT v2.0`)
+- **Status:** Implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) — captures `500` clean samples at session start (`65%` live / `35%` saved `cal_base`), refreshes immediately on mid-session `CAL`, allows gentle upward-only drift when `adaptFastEma > 1.6× ref`, and reports `adaptPct`, `adaptRef`, and `adaptSt` via `GET` JSON line 4.
+- **Suggestion:** Sample a brief silent **session-start baseline** (e.g., first `5 s` before bursts begin, blended with NVS `calBaselinePower`) and/or track a rolling **session 80th-percentile reference** instead of relying solely on a static saved `calBaselinePower`.
+- **Reasoning:** Prevents intensity from prematurely dropping to the `20 µs` floor on calmer days (after a high-tremor `Cal 10s`) or staying pegged at `100%` on worse days.
+
+### 17. Multi-Knob Adaptation (Duty Cycle, Anti-Habituation, Micro-PRC & Live `TAPS` Rate) — 📋 Proposed
+- **Suggestion:** Let `ADAPT` coordinate existing `V8.6.0-TPNS` levers instead of shrinking pulse width alone:
+  - **Adaptive Duty Cycle (Rest Extension):** When tremor quiets, keep a crisp comfortable pulse width and stretch the `OFF` rest (`1 s ON / 2 s OFF` → `1 s / 4 s` → `1 s / 6 s`) to cut fatigue and battery draw.
+  - **Habituation Countermeasure:** If tremor drops during minutes `1–4` then creeps back up at steady intensity, auto-enable **`Jitter`**, nudge **`FREQ` by `±1–2 Hz`**, or switch to **`CR 3-Ch`**.
+  - **Live Micro-Phase Tracking (`FES` / `Phase Alt`):** Run a subtle **`±15°` extremum-seeking dither** when suppression degrades (e.g., strap shift), drifting `fesPhaseDeg` toward the lower-tremor direction without stopping for a full `32 s` `PRC` sweep.
+  - **Live Tremor-Rate Tracking (`TAPS Alt`):** Periodically refresh `TAPS Alt` alternation rate from `BMFLC` / background Goertzel during quiet gaps so bursts follow mid-session frequency drift (e.g., `5.8 Hz → 4.6 Hz`).
+- **Reasoning:** Preserves comfortable sensory recruitment and adapts timing, pattern, and phase — not just pulse width.
+
+### 18. Rev D Compact / Rev E Hardware-Level Adaptation (`MCP4728` + `ADS1015`) — 📋 Proposed
+- **Suggestion:**
+  - **Current-first scaling (`MCP4728` DAC A, `0.5–10.0 mA`):** Scale peak current smoothly while holding a fixed comfortable pulse width for more predictable nerve-fiber selectivity on the strength–duration curve.
+  - **Dynamic HV headroom (`MCP4728` DAC B + `ADS1015` `SENSE_TAP`):** Auto-trim the `74–80 V` rail just above actual skin compliance voltage as hydrogel pads hydrate or dry over a session.
+- **Reasoning:** Exploits the Rev D Compact / Rev E programmable analog front-end for finer comfort control and lower boost-converter losses.
+
+### 19. Adaptive Transparency & User-in-the-Loop Feedback (Companion Apps) — 📋 Proposed
+- **Suggestion:** Expose live **`adaptScalePct`** and **tremor-vs-baseline ratio** in the companion apps (status readout, graph overlay, and CSV log), and allow an optional in-session **`"Too strong" / "No effect"`** tap or post-session `1–5` comfort rating to gently tune the adaptive target ceiling/floor in NVS.
+- **Reasoning:** Gives users visibility into why stimulation ramped up or down and incorporates subjective comfort alongside IMU metrics.
+
+> **Recommended Starting Bundle (`ADAPT v2.0`):** Combining **#13** (fast attack / slow decay), **#14** (`OFF`-window sampling + `ΔPwr` guard), **#15** (outlier cap + narrowband purity), and **#16** (auto session baseline) delivers the biggest real-world closed-loop improvement purely in Core 1 firmware with zero extra hardware.
+
+---
+
 ## Implementation Status Summary (as of 2026-12-29)
 - **Phase 1 (`V8.4.0-TPNS` — Software Features #1–#6):** Complete & built cleanly (`firmware/esp32s3_xiao_tremor_v8_4_tpns/`, Android Phone & Wear OS apps). Production `V8.2.8` and `V8.3.0-TPNS` remain untouched.
 - **Phase 2 (`V8.5.0-TPNS` — Feature #12 SHA-256 BLE OTA + Unique `deviceId`):** Complete & built cleanly (`default_8MB.csv`, `OTA_DATA` UUID, HV suspend lockout, eFuse MAC 4-hex-char suffix).
@@ -107,10 +158,13 @@
   - Updated closed-loop **`ADAPT`** scaling to floor at **`20 µs`** (`MIN_PULSE_US`, `20%` minimum — never auto-zeros stimulation in quiet tremor) and reset to `100%` (clearing the rolling interval accumulator) on mode/pattern switch, `RESUME`, or manual `INT`/`INT_CH`/physical button adjustment.
   - Added **`180 µs` pulse-width ceiling** (`NEURO_MAX_PULSE_CEILING = 180`) for all wrist **`NEURO` and `TPNS`** modes (firmware BLE/buttons/NVS/control/ISR + Web/Phone/Watch sliders, steppers, presets, and graph scaling), keeping forearm **`FES`** at **`500 µs`**.
   - Added **4 optional research prototypes** in `V8.6.0-TPNS` (all off/unchanged by default, exposed across Web/Phone/Watch): **`RAMP`** (`250 ms` trapezoidal burst fade-in/out), **`TRACK,SPLL|GYRO|BMFLC`** (6-axis gyro fusion & `17`-bin BMFLC phase tracker), **`PRC` / `PRC_ABORT`** (`32 s` automated `0°–315°` phase sweep), and **`MODE,TPNS_CR` / `TPNS_SR` / `TPNS_TAPS`** (Coordinated Reset `3 ON / 2 silent`, stochastic resonance `≤ 60 µs`, and tremor-rate alternating `MED ↔ RAD` bursts).
-  - See [modes_and_options_guide.md](modes_and_options_guide.md) for the full reasoning, possible benefits, trade-offs, and selection table across every mode and option.
+  - See [modes_and_options_guide.md](modes_and_options_guide.md) for the full reasoning, possible benefits, trade-offs, and selection table across every mode and option, and [electrode_placement_guide.md](electrode_placement_guide.md) for illustrated pad layouts and 4-snap wristband rules.
 - **Companion Apps (Android Phone, Wear OS & Web Bluetooth):**
   - Added zero-install single-page **Web Bluetooth app** (`apps/web_tremor/`, live on GitHub Pages) with `180 B`-chunk SHA-256 BLE OTA, console, and offline Demo Mode (with `00:00` session timeout auto-pause).
   - Added **3-way `FES | NEURO | TPNS` mode selector** with automatic hide/grey-out of irrelevant options, **mux-color-coded live graph** (`MED` amber / `RAD` pink / `ULN` green), **5-slot custom Presets** (paced multi-packet recall), **Guide** tab/page, `5 µs` stepping below `60 µs`, persistent `SessionHistoryStore`, `0–4` Daily Trends chart, `1–5` comfort rating dialog, and 30-column CSV export.
 - **Remaining Physical / Mechanical Items:**
   - **#8:** Larger `COM_RET` wrist return pad (`≥ 900 mm²`) paired with `~400 mm²` active nerve pads for lower RMS current density.
   - **#11:** Wearable enclosure / dry conductive silicone or magnetic snap-in multi-electrode wristband + `~500 mAh` LiPo + optional wrist-photo placement check.
+- **Response-Aware `ADAPT v2.0` (`V8.6.1-TPNS`, `#13–#16`):** Implemented dual-EMA fast-attack/slow-decay (`5%`/`10%` micro-steps, `5 µs`-rounded output, `ADAPT_SEC,15-600`), `OFF`-window sampling + settle-aware `ΔPwr` `HOLD`/`BACKOFF` guard, broadband artifact gating + `4× ref` outlier cap + `BMFLC`/`SPLL` purity weighting, auto-blended session baseline (`65%` live / `35%` `cal_base`), and `GET` JSON observability (`adaptPct`, `adaptRef`, `adaptSt`). Verified by 7/7 simulation tests and zero-warning PlatformIO build.
+- **Remaining Proposed Software Items (`Tier 4`, `#14` per-nerve weighting & `#17–#19`):**
+  - Per-nerve `MED`/`RAD`/`ULN` response weighting, multi-knob adaptation (duty cycle, anti-habituation, micro-PRC, live `TAPS` rate), Rev D/E current-first/HV trim, and companion-app `adaptPct`/`adaptSt` UI overlay.

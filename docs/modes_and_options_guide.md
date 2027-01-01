@@ -108,11 +108,14 @@ A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tra
 - **Active In:** `NEURO`, `TPNS 2-Ch`, `TPNS 3-Ch`, `CR 3-Ch` (default `OFF`, saved in NVS `"ramp"`).
 - **Reasoning & Possible Benefits:** Linearly ramps pulse width from `20 µs → target` over the first `250 ms` and `target → 20 µs` over the last `250 ms` of every `1 s ON` burst. Eliminates sharp onset/offset "zap" sensations and reflexive startle twitches at higher comfort settings while preserving steady sensory dosing in the middle of the burst.
 
-### `Adapt` (`ADAPT,0|1|TOGGLE`, Closed-Loop Scaling `20–100%`)
-- **How It Works:** Evaluates rolling tremor `bandPwr` every `adaptIntervalSec` (default `60 s`) against `calBaselinePower`. Steps scale down by `20%` when quiet (`< 0.35 × ref`) and back up when elevated (`> 0.75 × ref`).
-  - **Floored at `20 µs` (`MIN_PULSE_US`, `20%` scale minimum)** — never silently drops stimulation to `0%`.
-  - **Auto-resets to `100%`** (clearing the rolling accumulator) on mode/pattern switch, `RESUME`, `ADAPT` toggle, or manual `INT`/`INT_CH`/physical button adjustment.
-- **Reasoning & Possible Benefits:** Delivers less energy during calm periods (improving comfort and battery life) while automatically ramping back up if tremor worsens, without ever leaving the user wondering why stimulation stopped mid-session.
+### `Adapt` (`ADAPT,0|1|TOGGLE`, Response-Aware `ADAPT v2.0`, `20–100%`)
+- **How It Works (`V8.6.1-TPNS`):** Replaces the legacy 60-second timer with a **dual-timescale, artifact-resistant closed-loop controller**:
+  - **Auto session baseline:** Samples the first `500` clean readings (`~5 s` continuous / `~8.5 s` rhythmic) blended **`65%` live / `35%` saved `cal_base`**, refreshes immediately on mid-session `CAL`, and drifts gently upward only if tremor remains high (never normalizing away suppression).
+  - **`OFF`-window & artifact filtering:** In rhythmic modes (`NEURO`, `TPNS 2-Ch`, `3-Ch`, `CR 3-Ch`), samples strictly during quiet `OFF` windows (skipping `ON` bursts + `250 ms` ring-down) to avoid twitch artifact. Rejects gross motion knocks (`linTotalSq > 9 && > 16× accelBandPwr`), clamps outliers at `4× ref`, and weights energy by **`BMFLC`/`SPLL` narrowband purity**.
+  - **Fast attack / slow decay (`5%` / `10%` micro-steps, `5 µs`-rounded):** Ramps **UP** quickly on tremor flares (`adaptShortEma` `τ ≈ 1 s` + `adaptFastEma` `τ ≈ 3 s`, checking every `~1 s`) and steps **DOWN** slowly after sustained calm (`ADAPT_SEC,15-600`, default `60 s`).
+  - **`ΔPwr` response guard:** After each settled step-up, evaluates the next `500` clean samples: **holds** the sweet spot if tremor drops `≤ −15%` (`HOLD`), or **backs off `−10%`** with cooldown if tremor worsens `≥ +15%` (`BACKOFF`).
+  - **Safety & observability:** Always **floored at `20 µs` (`MIN_PULSE_US`, `20%` minimum)**, **auto-resets to `100%`** on mode/pattern switch, `RESUME`, `ADAPT` toggle, or manual `INT`/`INT_CH`/physical button change, and reports `adaptPct`, `adaptRef`, and `adaptSt` (`0=INIT, 1=ATTACK, 2=DECAY, 3=HOLD, 4=BACKOFF, 5=STEADY`) in `GET` JSON.
+- **Reasoning & Possible Benefits:** Reacts in seconds to sudden tremor flares, ignores hand bumps and twitch artifacts, avoids pushing past an uncomfortable rebound point, and preserves comfortable micro-steps — all locally on Core 1.
 
 ### Tremor Tracker Models (`TRACK,SPLL|GYRO|BMFLC`, NVS `"track"`)
 - **`SPLL` (Default):** Classic single-tone quadrature phase-locked loop on the dominant linear accelerometer axis (`accelX/Y/Z`, `3.5–12 Hz`). Minimal CPU overhead and well-tested.

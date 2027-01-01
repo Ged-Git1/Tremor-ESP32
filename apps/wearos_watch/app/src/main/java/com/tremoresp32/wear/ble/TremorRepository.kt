@@ -208,7 +208,9 @@ object TremorRepository {
             it.copy(
                 connectionState = state,
                 deviceName = nextName,
-                deviceId = nextId
+                deviceId = nextId,
+                adaptPct = if (state == ConnectionState.DISCONNECTED) 100 else it.adaptPct,
+                adaptSt = if (state == ConnectionState.DISCONNECTED) 0 else it.adaptSt
             )
         }
     }
@@ -226,6 +228,9 @@ object TremorRepository {
                 val reply = TremorTelemetryParser.parseJsonReply(line)
                 if (reply != null) {
                     _uiState.update { current ->
+                        val nextAdaptOn = reply.adapt ?: current.latest.adaptOn
+                        val nextAdaptPct = if (!nextAdaptOn) 100 else (reply.adaptPct ?: current.adaptPct)
+                        val nextAdaptSt = if (!nextAdaptOn) 0 else (reply.adaptSt ?: current.adaptSt)
                         val nextLatest = current.latest.copy(
                             neuromodMode = when (reply.mode) {
                                 "NEURO" -> true
@@ -235,7 +240,9 @@ object TremorRepository {
                             intensityLimitUs = reply.intensityUs ?: current.latest.intensityLimitUs,
                             emdMs = reply.emdMs ?: current.latest.emdMs,
                             jitterOn = reply.jitter ?: current.latest.jitterOn,
-                            adaptOn = reply.adapt ?: current.latest.adaptOn,
+                            adaptOn = nextAdaptOn,
+                            adaptPct = nextAdaptPct,
+                            adaptSt = nextAdaptSt,
                             dacPresent = reply.dac ?: current.latest.dacPresent,
                             adcPresent = reply.adc ?: current.latest.adcPresent
                         )
@@ -252,6 +259,9 @@ object TremorRepository {
                             targetCurrentMa = reply.currMa ?: current.targetCurrentMa,
                             targetHvVolts = reply.targetHv ?: current.targetHvVolts,
                             openLeadGuard = reply.openLeadGuard ?: current.openLeadGuard,
+                            adaptPct = nextAdaptPct,
+                            adaptSt = nextAdaptSt,
+                            adaptRef = reply.adaptRef ?: current.adaptRef,
                             latest = nextLatest,
                             lastMessage = when {
                                 reply.error != null -> "Error: ${reply.error}"
@@ -265,12 +275,28 @@ object TremorRepository {
             } else if (line == "PONG") {
                 setMessage("Link OK (PONG)")
             } else {
-                val sample = TremorTelemetryParser.parseCsv(line)
-                if (sample != null) {
+                val rawSample = TremorTelemetryParser.parseCsv(line)
+                if (rawSample != null) {
                     _uiState.update { current ->
+                        val resolvedPct = when {
+                            !rawSample.adaptOn -> 100
+                            rawSample.hasAdaptLive -> rawSample.adaptPct
+                            else -> current.adaptPct
+                        }
+                        val resolvedSt = when {
+                            !rawSample.adaptOn -> 0
+                            rawSample.hasAdaptLive -> rawSample.adaptSt
+                            else -> current.adaptSt
+                        }
+                        val sample = rawSample.copy(
+                            adaptPct = resolvedPct,
+                            adaptSt = resolvedSt
+                        )
                         val nextHistory = (current.history + sample).takeLast(MAX_HISTORY_SAMPLES)
                         current.copy(
                             latest = sample,
+                            adaptPct = resolvedPct,
+                            adaptSt = resolvedSt,
                             history = nextHistory
                         )
                     }
