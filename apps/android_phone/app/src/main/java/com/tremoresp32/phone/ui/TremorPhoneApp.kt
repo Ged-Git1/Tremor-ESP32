@@ -2427,6 +2427,13 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badgeFg = Color(0xFF99F6E4),
                     description = "Monitors the SENSE_TAP ADC node during pulses. When enabled, a disconnected electrode safely pauses stimulation and raises an alert until you re-seat the pads and tap Resume."
                 )
+                GuideEntryRow(
+                    title = "HW Adapt (MCP4728 + ADS1015)",
+                    badge = "V8.6.3+",
+                    badgeBg = Color(0xFF0C4A6E),
+                    badgeFg = Color(0xFFBAE6FD),
+                    description = "When Adapt is ON with MCP4728 detected, holds pulse width fixed while scaling peak current (DAC A, 0.5 mA–target) and trims the boost rail (DAC B) toward 74 V using ADS1015 SENSE_TAP margin (snapping back on dip or open-lead)."
+                )
             }
         }
 

@@ -33,7 +33,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 ├── firmware/
 │   ├── esp32s3_v8_production/    # V8.2.8 active firmware (FES + NEURO 5–20 Hz, 15m timer)
 │   ├── esp32s3_v8_tpns_mux/      # V8.3.0-TPNS firmware (PhotoMOS array multiplexing)
-│   ├── esp32s3_v8_6_tpns/        # V8.6.0-TPNS (Adaptive, Phase Alt, BLE OTA, MCP4728/ADS1015)
+│   ├── esp32s3_v8_6_tpns/        # V8.6.3-TPNS (ADAPT v2/MK/NW/HW, Phase Alt, BLE OTA, Rev E)
 │   └── esp32s3_v8_emulator/      # V8.2.0-EMU bench emulator (no HV hardware required)
 ├── apps/
 │   ├── android_phone/            # "Tremor Control" — Android phone app (Jetpack Compose)
@@ -87,7 +87,7 @@ pio run -d firmware/esp32s3_v8_production -t upload
 # TPNS Mux V8.3.0-TPNS
 pio run -d firmware/esp32s3_v8_tpns_mux -t upload
 
-# Latest Multi-Knob ADAPT v2.0 + Rev D/E V8.6.2-TPNS
+# Latest ADAPT v2.0 + Multi-Knob + Nerve Wt + Rev D/E HW Adapt (V8.6.3-TPNS)
 pio run -d firmware/esp32s3_v8_6_tpns -t upload
 
 # Bare-board BLE Emulator

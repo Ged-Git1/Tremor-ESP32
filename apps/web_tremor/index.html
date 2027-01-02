@@ -1441,6 +1441,13 @@
               </div>
               <p class="guide-desc">Monitors the <code>SENSE_TAP</code> ADC node during pulses. When enabled, a disconnected/loose electrode pauses stimulation safely and raises an alert until you re-seat the pads and tap <strong>Resume</strong>.</p>
             </div>
+            <div class="guide-item">
+              <div class="guide-head">
+                <span class="guide-name">HW Adapt: Current-First &amp; HV Headroom (ADAPT_HW)</span>
+                <span class="guide-badge cyan">V8.6.3+</span>
+              </div>
+              <p class="guide-desc">When <strong>Adapt</strong> is ON with <strong>MCP4728</strong> detected, holds pulse width fixed while scaling peak current (<code>DAC A</code>, <code>0.5 mA–target</code>) for cleaner fiber selectivity, and trims the boost rail (<code>DAC B</code>) toward <code>74 V</code> when <code>ADS1015</code> <code>SENSE_TAP</code> shows ample compliance margin (snapping back immediately on dip or open-lead).</p>
+            </div>
           </div>
         </section>
 
@@ -2775,7 +2782,7 @@
     state.targetHvVolts = 78;
     state.openLeadGuard = true;
     state.nerveUs = { MED: 180, RAD: 160, ULN: 140 };
-    logLine('SYS', 'Demo Mode started (simulated Rev E V8.6.0-TPNS device).');
+    logLine('SYS', 'Demo Mode started (simulated Rev E V8.6.3-TPNS device).');
     setFeedback('Demo Mode active — simulated 20 Hz telemetry (no hardware required).');
     renderAll();
 

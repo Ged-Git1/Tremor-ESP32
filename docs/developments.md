@@ -94,7 +94,7 @@
 
 ## Tier 4 — Next-Generation Closed-Loop Adaptive Control (Response-Aware `ADAPT v2`)
 
-> **Current Baseline (`V8.6.0-TPNS`):** `ADAPT` averages raw `bandPwr` once every `adaptIntervalSec` (`60 s` default) against a static NVS `calBaselinePower` and steps `adaptScalePct` by a coarse `±20%` (`< 0.35×` down, `> 0.75×` up, range `20–100%`, floored at `MIN_PULSE_US = 20 µs`). Because it tracks only *average level* once per minute and adjusts *one knob*, it cannot yet distinguish whether stimulation actually suppressed tremor, caused rebound/twitch artifact, or encountered a hand bump.
+> **Historical Pre-V8.6.1 Baseline (`V8.6.0-TPNS`):** `ADAPT` averages raw `bandPwr` once every `adaptIntervalSec` (`60 s` default) against a static NVS `calBaselinePower` and steps `adaptScalePct` by a coarse `±20%` (`< 0.35×` down, `> 0.75×` up, range `20–100%`, floored at `MIN_PULSE_US = 20 µs`). Because it tracks only *average level* once per minute and adjusts *one knob*, it cannot yet distinguish whether stimulation actually suppressed tremor, caused rebound/twitch artifact, or encountered a hand bump.
 
 ### 13. Fast-Attack / Slow-Decay Dual-Timescale Controller & Smooth Stepping — ✅ Implemented (`V8.6.1-TPNS` / `ADAPT v2.0`)
 - **Status:** Implemented in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) using dual EMAs (`adaptShortEma` `τ ≈ 1 s` + `adaptFastEma` `τ ≈ 3 s`), `+5%`/`+10%` fast attack cadence (`1 s` continuous / `~1.7 s` rhythmic), `−5%`/`−10%` slow decay micro-steps (widened `ADAPT_SEC,15-600`, default `60 s`), and `5 µs`-rounded `applyAdaptScale()` floored strictly at `20%` / `≥ 20 µs`.

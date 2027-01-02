@@ -1,4 +1,4 @@
-# Tremor ESP32 — Electrode Placement Guide (`V8.6.2-TPNS` / Rev B–E)
+# Tremor ESP32 — Electrode Placement Guide (`V8.6.3-TPNS` / Rev B–E)
 
 Because the Tremor ESP32 output stage is **symmetric, charge-balanced biphasic** (`24 mA` fixed limit on **V6 Rev B**, `~9.5 mA` on **Rev D**, or `0.5–10.0 mA` software-programmable `MCP4728` limit on **Rev D Compact / Rev E Stacked**), pad polarity (`OUT_A` vs `OUT_B`) is interchangeable in every mode.
 
@@ -93,6 +93,7 @@ All 3 nerves share one larger dorsal return pad (`ELEC_B`):
 
 - **Critical gap rule:** Maintain **`≥ 10–15 mm`** between every adjacent pad edge when the band is unstretched.
 - **Per-nerve ceilings (`INT_CH`):** Skin thickness and nerve depth differ around the wrist (`ULN` and `RAD` often feel sharper than `MED`). Adjust `MED`, `RAD`, and `ULN` independently (`20–180 µs`) so every site feels equally comfortable.
+- **Adaptive multi-nerve options (`V8.6.3-TPNS`):** Enable optional **`Nerve Weight` (`ADAPT_NW`)** in `2-Ch / 3-Ch / CR 3-Ch` to automatically bias drive toward the strongest-responding nerve(s) (strictly clamped `≤ 100%` of each ceiling), and on **Rev D Compact / Rev E** enable **`HW Adapt` (`ADAPT_HW`)** for `MCP4728` current-first scaling plus dynamic `74–80 V` HV headroom tracking.
 - **Patterns using `ULN`:** `3-Ch Rotate` (`MED → RAD → ULN`) and **`CR 3-Ch`** (Tass Coordinated Reset: Fisher–Yates shuffled **`3 ON / 2 silent`** cycles with no back-to-back repeats). Both support **`Jitter`** and **`Ramp`**.
 
 ---
