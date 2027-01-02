@@ -85,7 +85,7 @@ fun TremorWearApp(
     onDisconnectClick: () -> Unit
 ) {
     val state by TremorRepository.uiState.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 6 })
+    val pagerState = rememberPagerState(pageCount = { 7 })
 
     MaterialTheme {
         Box(
@@ -108,10 +108,11 @@ fun TremorWearApp(
                     3 -> PresetsScreen(state = state)
                     4 -> GuideScreen()
                     5 -> GuideBenefitsScreen()
+                    6 -> GuidePlacementScreen()
                 }
             }
 
-            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide | Why)
+            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide | Why | Placement)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -119,7 +120,7 @@ fun TremorWearApp(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(6) { idx ->
+                repeat(7) { idx ->
                     val selected = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
@@ -827,6 +828,46 @@ private fun TuningScreen(state: TremorUiState) {
                         }
                     )
                 }
+                if (latest.adaptOn) {
+                    item {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { TremorRepository.sendCommand("ADAPT_MK,TOGGLE") },
+                            enabled = connected,
+                            colors = ChipDefaults.secondaryChipColors(
+                                backgroundColor = if (state.adaptMultiKnob) Color(0xFF0D9488) else ColorCardBg,
+                                contentColor = Color.White
+                            ),
+                            label = { Text(if (state.adaptMultiKnob) "Multi-Knob: ON" else "Multi-Knob: OFF", maxLines = 1) },
+                            secondaryLabel = { Text("Off ${state.adaptOffSec}s • Decay ${state.adaptIntervalSec}s", fontSize = 10.sp) }
+                        )
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Button(
+                                onClick = { TremorRepository.sendCommand("ADAPT_FB,STRONG") },
+                                enabled = connected,
+                                modifier = Modifier.weight(1f).height(36.dp),
+                                colors = ButtonDefaults.secondaryButtonColors(
+                                    backgroundColor = Color(0xFF4C0519),
+                                    contentColor = Color(0xFFFECDD3)
+                                )
+                            ) { Text("Strong", fontSize = 10.sp, maxLines = 1) }
+                            Button(
+                                onClick = { TremorRepository.sendCommand("ADAPT_FB,WEAK") },
+                                enabled = connected,
+                                modifier = Modifier.weight(1f).height(36.dp),
+                                colors = ButtonDefaults.secondaryButtonColors(
+                                    backgroundColor = Color(0xFF451A03),
+                                    contentColor = Color(0xFFFDE68A)
+                                )
+                            ) { Text("Weak", fontSize = 10.sp, maxLines = 1) }
+                        }
+                    }
+                }
             }
 
             // Refresh JSON snapshot & show firmware version
@@ -1170,6 +1211,57 @@ private fun GuideBenefitsScreen() {
                 GuideWearCard(
                     title = "Rev E & Safety",
                     body = "• MCP4728: 0.5–10 mA / 74–80 V.\n• ADS1015: Auto-pauses loose leads.\n• Research prototype only — not a medical device; never wear on USB-C."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuidePlacementScreen() {
+    val listState = rememberScalingLazyListState()
+
+    Scaffold(
+        timeText = { TimeText() },
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = 26.dp, bottom = 22.dp, start = 10.dp, end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Text(
+                    text = "Placement Guide",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "FES (Forearm)",
+                    body = "2× 30–40 mm pads along dorsal extensors (2–3 cm gap). Use GYRO/BMFLC + PRC."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "NEURO & SR (1-Ch)",
+                    body = "2× 20–25 mm pads on volar wrist midline (1–2 cm above crease, 1.5–2 cm gap). SR ≤60 µs."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "2-Ch / 3-Ch Clock Face",
+                    body = "• 12:00 COM (30×50 mm dorsal)\n• 6:00 MED (J2) • 9:00 RAD (J3)\n• 3:00 ULN (J4, 3-Ch/CR only)\nKeep ≥10–15 mm gaps."
+                )
+            }
+            item {
+                GuideWearCard(
+                    title = "4-Snap 80V Safety",
+                    body = "Female 3.5 mm snaps inside. Shroud all outer snaps (zero exposed metal). Zig-zag wire in elastic."
                 )
             }
         }

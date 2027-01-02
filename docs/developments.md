@@ -121,7 +121,12 @@
 - **Suggestion:** Sample a brief silent **session-start baseline** (e.g., first `5 s` before bursts begin, blended with NVS `calBaselinePower`) and/or track a rolling **session 80th-percentile reference** instead of relying solely on a static saved `calBaselinePower`.
 - **Reasoning:** Prevents intensity from prematurely dropping to the `20 µs` floor on calmer days (after a high-tremor `Cal 10s`) or staying pegged at `100%` on worse days.
 
-### 17. Multi-Knob Adaptation (Duty Cycle, Anti-Habituation, Micro-PRC & Live `TAPS` Rate) — 📋 Proposed
+### 17. Multi-Knob Adaptation (Duty Cycle, Anti-Habituation, Micro-PRC & Live `TAPS` Rate) — ✅ Implemented (`V8.6.2-TPNS`)
+- **Status:** Implemented as optional **`ADAPT_MK,0|1|TOGGLE`** (NVS `"adapt_mk"`, default `OFF`) in [esp32s3_xiao_tremor_v8_4_tpns.ino](file:///c:/Users/Administrator/.gemini/antigravity/scratch/tremor-esp32/firmware/esp32s3_xiao_tremor_v8_4_tpns/esp32s3_xiao_tremor_v8_4_tpns.ino) and exposed across Web, Phone, and Watch apps:
+  - **Adaptive Duty Cycle:** Extends rhythmic `OFF` rest (`2 → 4 → 6 s`) when `adaptScalePct ≤ 60%` before lowering pulse width further; snaps back to `2 s` immediately on flare/attack.
+  - **Habituation Countermeasure:** Detects post-suppression creep in rhythmic modes (after `3 min`, `120 s` cooldown), auto-enabling `Jitter` first and then nudging `FREQ ±1 Hz` within `8–14 Hz`.
+  - **Live Micro-Phase Tracking (`FES` / `Phase Alt`):** Runs a subtle `±15°` dither probe every `30 s` when locked and adopts angles reducing tremor `≥ 10%` (auto-restores on pause/abort).
+  - **Live Tremor-Rate Tracking (`TAPS Alt`):** Slowly blends `tapsLiveHz` (`τ ≈ 15 s`) from `activeHz` when locked within `3.5–6.25 Hz`.
 - **Suggestion:** Let `ADAPT` coordinate existing `V8.6.0-TPNS` levers instead of shrinking pulse width alone:
   - **Adaptive Duty Cycle (Rest Extension):** When tremor quiets, keep a crisp comfortable pulse width and stretch the `OFF` rest (`1 s ON / 2 s OFF` → `1 s / 4 s` → `1 s / 6 s`) to cut fatigue and battery draw.
   - **Habituation Countermeasure:** If tremor drops during minutes `1–4` then creeps back up at steady intensity, auto-enable **`Jitter`**, nudge **`FREQ` by `±1–2 Hz`**, or switch to **`CR 3-Ch`**.
@@ -135,7 +140,8 @@
   - **Dynamic HV headroom (`MCP4728` DAC B + `ADS1015` `SENSE_TAP`):** Auto-trim the `74–80 V` rail just above actual skin compliance voltage as hydrogel pads hydrate or dry over a session.
 - **Reasoning:** Exploits the Rev D Compact / Rev E programmable analog front-end for finer comfort control and lower boost-converter losses.
 
-### 19. Adaptive Transparency & User-in-the-Loop Feedback (Companion Apps) — 📋 Proposed
+### 19. Adaptive Transparency & User-in-the-Loop Feedback (Companion Apps) — ✅ Implemented (`V8.6.1–V8.6.2-TPNS`)
+- **Status:** Live `adaptPct`/`adaptSt`/`adaptRef` readouts (`V8.6.1-TPNS`), dashed `adaptPct` live-graph overlay, `ADAPT_SEC` decay chips (`15/30/60/120 s`), **`Multi-Knob`** toggle (`ADAPT_MK`), **`Too Strong (−10%)` / `No Effect (+10%)`** user feedback (`ADAPT_FB,STRONG|WEAK`), and **Page 3: Electrode Placement** added across Web, Android Phone, and Wear OS Watch apps (with 32-column CSV export).
 - **Suggestion:** Expose live **`adaptScalePct`** and **tremor-vs-baseline ratio** in the companion apps (status readout, graph overlay, and CSV log), and allow an optional in-session **`"Too strong" / "No effect"`** tap or post-session `1–5` comfort rating to gently tune the adaptive target ceiling/floor in NVS.
 - **Reasoning:** Gives users visibility into why stimulation ramped up or down and incorporates subjective comfort alongside IMU metrics.
 
@@ -166,5 +172,6 @@
   - **#8:** Larger `COM_RET` wrist return pad (`≥ 900 mm²`) paired with `~400 mm²` active nerve pads for lower RMS current density.
   - **#11:** Wearable enclosure / dry conductive silicone or magnetic snap-in multi-electrode wristband + `~500 mAh` LiPo + optional wrist-photo placement check.
 - **Response-Aware `ADAPT v2.0` (`V8.6.1-TPNS`, `#13–#16`):** Implemented dual-EMA fast-attack/slow-decay (`5%`/`10%` micro-steps, `5 µs`-rounded output, `ADAPT_SEC,15-600`), `OFF`-window sampling + settle-aware `ΔPwr` `HOLD`/`BACKOFF` guard, broadband artifact gating + `4× ref` outlier cap + `BMFLC`/`SPLL` purity weighting, auto-blended session baseline (`65%` live / `35%` `cal_base`), and `GET` JSON observability (`adaptPct`, `adaptRef`, `adaptSt`). Verified by 7/7 simulation tests and zero-warning PlatformIO build.
-- **Remaining Proposed Software Items (`Tier 4`, `#14` per-nerve weighting & `#17–#19`):**
-  - Per-nerve `MED`/`RAD`/`ULN` response weighting, multi-knob adaptation (duty cycle, anti-habituation, micro-PRC, live `TAPS` rate), Rev D/E current-first/HV trim, and companion-app `adaptPct`/`adaptSt` UI overlay.
+- **Multi-Knob Adaptation & App Controls (`V8.6.2-TPNS`, `#17` & `#19`):** Added optional `ADAPT_MK` (adaptive `2→4→6 s` OFF rest extension, habituation `Jitter`/`±1 Hz` nudge, `±15°` micro-PRC dither, live `TAPS` Hz tracking) and `ADAPT_FB,STRONG|WEAK`, plus `ADAPT_SEC` chips (`15/30/60/120 s`), dashed `adaptPct` live-graph overlay, and **Placement Guide** tab/page across Web, Phone, and Watch apps.
+- **Remaining Proposed Software Items (`Tier 4`, `#14` per-nerve weighting & `#18`):**
+  - Per-nerve `MED`/`RAD`/`ULN` response weighting (best tested on Rev E) and Rev D/E `MCP4728` current-first / `SENSE_TAP` HV-rail adaptation.

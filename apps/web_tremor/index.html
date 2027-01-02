@@ -749,6 +749,8 @@
   }
   .adapt-pct { font-weight: 700; color: var(--text); flex: 0 0 auto; }
   .adapt-ref { color: var(--text-sec); flex: 0 0 auto; }
+  .adapt-off { padding: 1px 6px; border-radius: 6px; background: rgba(45,212,191,0.14); color: #99F6E4; font-size: 10px; font-weight: 600; flex: 0 0 auto; }
+  .place-img { width: 100%; border-radius: 10px; border: 1px solid #1E293B; background: #fff; margin: 8px 0 6px; display: block; }
 
   /* Guide Tab */
   .guide-list {
@@ -895,6 +897,7 @@
               <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#F59E0B; display:inline-block;"></span>MED</span>
               <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#EC4899; display:inline-block;"></span>RAD</span>
               <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:8px; height:8px; border-radius:2px; background:#22C55E; display:inline-block;"></span>ULN</span>
+              <span id="legendAdaptWrap" class="hidden" style="display:inline-flex; align-items:center; gap:4px;"><span style="width:12px; height:0; border-top:2px dashed #2DD4BF; display:inline-block;"></span>Adapt %</span>
             </span>
           </div>
           <div class="canvas-wrap">
@@ -1093,7 +1096,23 @@
             <span id="adaptStateBadge" class="adapt-badge">INIT</span>
             <div class="adapt-track"><div id="adaptScaleFill" class="adapt-fill" style="width:100%;"></div></div>
             <span id="adaptPctVal" class="adapt-pct">100%</span>
+            <span id="adaptOffTag" class="adapt-off hidden">Off 2s</span>
             <span id="adaptRefVal" class="adapt-ref">Ref: 0.80</span>
+          </div>
+
+          <div id="adaptControlsRow" class="stack-sm hidden" style="gap:6px;">
+            <div class="btn-row-tight">
+              <button id="adaptMkBtn" class="btn-outline btn-sm" disabled>Multi-Knob: OFF</button>
+              <button id="adaptFbStrongBtn" class="btn-outline btn-sm" disabled>Too Strong (−10%)</button>
+              <button id="adaptFbWeakBtn" class="btn-outline btn-sm" disabled>No Effect (+10%)</button>
+            </div>
+            <div class="btn-row-tight" style="align-items:center;">
+              <span class="sub-label" style="margin:0; flex:0 0 auto;">Decay:</span>
+              <button class="adapt-sec-btn btn-sm" data-sec="15" disabled>15s</button>
+              <button class="adapt-sec-btn btn-sm" data-sec="30" disabled>30s</button>
+              <button class="adapt-sec-btn btn-sm" data-sec="60" disabled>60s</button>
+              <button class="adapt-sec-btn btn-sm" data-sec="120" disabled>120s</button>
+            </div>
           </div>
 
           <div class="sub-label">Tremor Tracker Model</div>
@@ -1236,6 +1255,7 @@
       <div class="btn-row-tight" role="tablist" aria-label="Guide pages">
         <button id="guidePageRefBtn" class="btn-teal" role="tab" aria-selected="true">Page 1: Controls Reference</button>
         <button id="guidePageWhyBtn" class="btn-outline" role="tab" aria-selected="false">Page 2: Modes &amp; Options Guide</button>
+        <button id="guidePagePlaceBtn" class="btn-outline" role="tab" aria-selected="false">Page 3: Electrode Placement</button>
       </div>
       <a href="https://github.com/Ged-Git1/Tremor-ESP32/blob/main/docs/modes_and_options_guide.md" target="_blank" rel="noopener" style="font-size:12px; color:#38BDF8; text-decoration:none;">Full Guide on GitHub ↗</a>
     </div>
@@ -1256,7 +1276,7 @@
                 <span class="guide-name">FES — Functional Electrical Stimulation</span>
                 <span class="guide-badge cyan">1-Ch MED</span>
               </div>
-              <p class="guide-desc">Tremor-phase-locked stimulation on the Median nerve. Uses your selected <strong>SPLL / GYRO / BMFLC</strong> tracker to fire in sync with your tremor cycle to counteract motion. Uses <strong>EMD Delay</strong>, <strong>Phase Offset</strong>, and optional <strong>Auto Phase (32 s)</strong>; Frequency, Jitter, and Ramp do not apply.</p>
+              <p class="guide-desc">Tremor-phase-locked stimulation on the forearm extensor/antagonist muscle belly (or volar flexors). Uses your selected <strong>SPLL / GYRO / BMFLC</strong> tracker to fire in sync with your tremor cycle to counteract motion. Uses <strong>EMD Delay</strong>, <strong>Phase Offset</strong>, and optional <strong>Auto Phase (32 s)</strong>; Frequency, Jitter, and Ramp do not apply.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1662,6 +1682,48 @@
 
       </div>
     </div><!-- /guidePageWhy -->
+
+    <div id="guidePagePlace" class="hidden">
+      <div class="grid grid-2col">
+        <div class="col-stack">
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Layout 1 — FES (Dorsal Forearm)</h2>
+              <span class="card-meta cyan">20–500 µs</span>
+            </div>
+            <img class="place-img" src="../../docs/images/electrode_placement_fes.jpg" alt="FES dorsal forearm placement" onerror="this.style.display='none'">
+            <p class="guide-desc">Place two <code>30×30–40×40 mm</code> pads longitudinally along the dorsal extensor muscle belly (<code>2–3 cm</code> clear skin gap). Use <strong>GYRO</strong> or <strong>BMFLC</strong> + <strong>Auto Phase (32 s)</strong> to dial in anti-phase counteraction.</p>
+          </section>
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Layout 2 — NEURO &amp; SR Noise (1-Ch MED)</h2>
+              <span class="card-meta amber">40 µs start · ≤ 180 µs</span>
+            </div>
+            <img class="place-img" src="../../docs/images/electrode_placement_neuromod.jpg" alt="Median nerve volar wrist placement" onerror="this.style.display='none'">
+            <p class="guide-desc">Two <code>20–25 mm</code> pads over the volar wrist median nerve (<code>1–2 cm</code> above wrist crease, <code>1.5–2 cm</code> gap). Target crisp thumb/index/middle tingle (shift toward thumb if pinky tingles). <strong>SR Noise</strong> uses the same pads at <code>≤ 60 µs</code>.</p>
+          </section>
+        </div>
+        <div class="col-stack">
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Layout 3 — 2-Ch TPNS Wrist Array</h2>
+              <span class="card-meta teal">MED + RAD + COM</span>
+            </div>
+            <img class="place-img" src="../../docs/images/electrode_placement_tpns_2ch.jpg" alt="2-Ch TPNS wrist array placement" onerror="this.style.display='none'">
+            <p class="guide-desc">For <strong>TPNS 2-Ch</strong>, <strong>Phase Alt (≤ 8 Hz)</strong>, and <strong>TAPS Alt</strong>: <strong>MED</strong> (volar center, <code>J2</code>), <strong>RAD</strong> (thumb edge, <code>J3</code>), and a larger dorsal <strong>COM</strong> return (<code>30×50 mm</code>, <code>ELEC_B</code>). Maintain <code>≥ 10–15 mm</code> gaps.</p>
+          </section>
+          <section class="card stack-sm">
+            <div class="card-header" style="margin-bottom:2px;">
+              <h2 class="card-title">Layout 4 — 3-Ch TPNS &amp; 4-Snap Strap</h2>
+              <span class="card-meta">MED / RAD / ULN / COM</span>
+            </div>
+            <img class="place-img" src="../../docs/images/electrode_placement_tpns_3ch_strap.jpg" alt="3-Ch TPNS wrist cross section and 4-snap strap" onerror="this.style.display='none'">
+            <p class="guide-desc">Clock-face right wrist: <strong>12:00 COM</strong> (<code>30×50 mm</code> dorsal), <strong>6:00 MED</strong>, <strong>9:00 RAD</strong>, <strong>3:00 ULN</strong> (<code>20–25 mm</code> each, <code>≥ 10–15 mm</code> gap). <strong>80 V safety:</strong> on DIY snap wristbands, shroud all outer snaps/joints so <strong>zero metal is exposed</strong>.</p>
+            <p class="guide-desc" style="margin-top:4px;"><a href="https://github.com/Ged-Git1/Tremor-ESP32/blob/main/docs/electrode_placement_guide.md" target="_blank" rel="noopener" style="color:#38BDF8; text-decoration:none;">Full Electrode Placement Guide on GitHub ↗</a></p>
+          </section>
+        </div>
+      </div>
+    </div><!-- /guidePagePlace -->
   </section>
 
 </div>
@@ -1871,6 +1933,9 @@
     adaptPct: 100,
     adaptSt: 0,
     adaptRef: 0.8,
+    adaptIntervalSec: 60,
+    adaptMultiKnob: false,
+    adaptOffSec: 2,
     nerveUs: { MED: 100, RAD: 100, ULN: 100 },
     latest: defaultSample(),
     samples: [],
@@ -2385,6 +2450,9 @@
         if (obj.adaptPct !== undefined) state.adaptPct = Math.max(20, Math.min(100, Number(obj.adaptPct)));
         if (obj.adaptSt !== undefined) state.adaptSt = Math.max(0, Math.min(5, Number(obj.adaptSt)));
         if (obj.adaptRef !== undefined) state.adaptRef = Number(obj.adaptRef);
+        if (obj.adaptSec !== undefined) state.adaptIntervalSec = Number(obj.adaptSec);
+        if (obj.adaptMk !== undefined) state.adaptMultiKnob = Number(obj.adaptMk) === 1;
+        if (obj.adaptOff !== undefined) state.adaptOffSec = Number(obj.adaptOff);
         if (obj.dac !== undefined) state.latest.dacPresent = Number(obj.dac) === 1;
         if (obj.adc !== undefined) state.latest.adcPresent = Number(obj.adc) === 1;
         if (obj.phaseDeg !== undefined) state.fesPhaseDeg = Number(obj.phaseDeg);
@@ -2643,9 +2711,9 @@
     if (state.conn === 'CONNECTED') disconnectBle();
     state.demoMode = true;
     state.conn = 'CONNECTED';
-    state.deviceName = 'Tremor-S3-V8.6.1-TPNS-DEMO';
+    state.deviceName = 'Tremor-S3-V8.6.2-TPNS-DEMO';
     state.deviceId = 'DEMO';
-    state.fw = 'V8.6.1-TPNS';
+    state.fw = 'V8.6.2-TPNS';
     state.lastError = '';
     state.otaSupported = true;
     state.samples = [];
@@ -2653,6 +2721,7 @@
       t: 0, emdMs: 45, intensityUs: 180, neuroHz: 10, phaseDeg: 270, tpnsPat: 0,
       neuromod: false, paused: false, suspended: false, jitter: true, ramp: false,
       track: 'SPLL', calHz: 5.75, adapt: true, adaptPct: 100, adaptSt: 0, adaptRef: 0.85,
+      adaptSec: 60, adaptMk: false, adaptOff: 2,
       crOrder: [1, 2, 3], crCycle: 0, crLastCh: 0, crSlotIdx: -1,
       tapsTick: 0, tapsSide: 0,
       remSec: 900, currMa: 8.0, targetHv: 78, openLeadGuard: true, contactOk: true,
@@ -2661,6 +2730,9 @@
     state.adaptPct = 100;
     state.adaptSt = 0;
     state.adaptRef = 0.85;
+    state.adaptIntervalSec = 60;
+    state.adaptMultiKnob = false;
+    state.adaptOffSec = 2;
     state.fesPhaseDeg = 270;
     state.tpnsPattern = 0;
     state.lastTpnsPattern = 2;
@@ -2770,11 +2842,12 @@
       const pwr = 0.85 + 0.35 * Math.sin(ds.t * 0.3);
       if (ds.adapt && active) {
         const phase = Math.floor(ds.t / 4) % 5;
-        if (phase === 0) { ds.adaptSt = 0; ds.adaptPct = 100; }
-        else if (phase === 1) { ds.adaptSt = 5; ds.adaptPct = 90; }
-        else if (phase === 2) { ds.adaptSt = 2; ds.adaptPct = 75; }
-        else if (phase === 3) { ds.adaptSt = 1; ds.adaptPct = 85; }
-        else { ds.adaptSt = 3; ds.adaptPct = 85; }
+        if (phase === 0) { ds.adaptSt = 0; ds.adaptPct = 100; ds.adaptOff = 2; }
+        else if (phase === 1) { ds.adaptSt = 5; ds.adaptPct = 90; ds.adaptOff = 2; }
+        else if (phase === 2) { ds.adaptSt = 2; ds.adaptPct = ds.adaptMk ? 60 : 75; ds.adaptOff = ds.adaptMk ? 4 : 2; }
+        else if (phase === 3) { ds.adaptSt = 1; ds.adaptPct = 85; ds.adaptOff = 2; }
+        else { ds.adaptSt = 3; ds.adaptPct = 85; ds.adaptOff = 2; }
+        state.adaptOffSec = ds.adaptOff;
       } else if (!ds.adapt) {
         ds.adaptSt = 0;
         ds.adaptPct = 100;
@@ -2915,7 +2988,13 @@
     if (cmd === 'PRC_ABORT') { handleIncomingLine(`{"ok":1,"prc":"ABORTED","phaseDeg":${ds.phaseDeg}}`); return; }
     if (cmd === 'ADAPT,TOGGLE') { ds.adapt = !ds.adapt; ds.adaptPct = 100; ds.adaptSt = 0; handleIncomingLine(`{"ok":1,"adapt":${ds.adapt ? 1 : 0},"adaptPct":100,"adaptSt":0}`); return; }
     if (cmd === 'ADAPT,1' || cmd === 'ADAPT,ON') { ds.adapt = true; ds.adaptPct = 100; ds.adaptSt = 0; handleIncomingLine('{"ok":1,"adapt":1,"adaptPct":100,"adaptSt":0}'); return; }
-    if (cmd === 'ADAPT,0' || cmd === 'ADAPT,OFF') { ds.adapt = false; ds.adaptPct = 100; ds.adaptSt = 0; handleIncomingLine('{"ok":1,"adapt":0,"adaptPct":100,"adaptSt":0}'); return; }
+    if (cmd === 'ADAPT,0' || cmd === 'ADAPT,OFF') { ds.adapt = false; ds.adaptPct = 100; ds.adaptSt = 0; ds.adaptOff = 2; handleIncomingLine('{"ok":1,"adapt":0,"adaptPct":100,"adaptSt":0,"adaptOff":2}'); return; }
+    if (cmd.startsWith('ADAPT_SEC,')) { ds.adaptSec = Math.max(15, Math.min(600, Number(cmd.slice(10)))); handleIncomingLine(`{"ok":1,"adaptSec":${ds.adaptSec}}`); return; }
+    if (cmd === 'ADAPT_MK,TOGGLE') { ds.adaptMk = !ds.adaptMk; if (!ds.adaptMk) ds.adaptOff = 2; handleIncomingLine(`{"ok":1,"adaptMk":${ds.adaptMk ? 1 : 0},"adaptOff":${ds.adaptOff}}`); return; }
+    if (cmd === 'ADAPT_MK,1' || cmd === 'ADAPT_MK,ON') { ds.adaptMk = true; handleIncomingLine(`{"ok":1,"adaptMk":1,"adaptOff":${ds.adaptOff}}`); return; }
+    if (cmd === 'ADAPT_MK,0' || cmd === 'ADAPT_MK,OFF') { ds.adaptMk = false; ds.adaptOff = 2; handleIncomingLine('{"ok":1,"adaptMk":0,"adaptOff":2}'); return; }
+    if (cmd === 'ADAPT_FB,STRONG' && ds.adapt) { ds.adaptPct = Math.max(20, ds.adaptPct - 10); ds.adaptRef = Math.min(8, ds.adaptRef * 1.15); ds.adaptSt = 4; handleIncomingLine(`{"ok":1,"adaptFb":"STRONG","adaptPct":${ds.adaptPct},"adaptRef":${ds.adaptRef.toFixed(2)},"adaptSt":4,"adaptOff":${ds.adaptOff}}`); return; }
+    if (cmd === 'ADAPT_FB,WEAK' && ds.adapt) { ds.adaptPct = Math.min(100, ds.adaptPct + 10); ds.adaptRef = Math.max(0.25, ds.adaptRef * 0.85); ds.adaptOff = 2; ds.adaptSt = 1; handleIncomingLine(`{"ok":1,"adaptFb":"WEAK","adaptPct":${ds.adaptPct},"adaptRef":${ds.adaptRef.toFixed(2)},"adaptSt":1,"adaptOff":2}`); return; }
     if (cmd === 'CAL') {
       setFeedback('Running 10s FFT calibration (simulated)…');
       setTimeout(() => {
@@ -2943,9 +3022,10 @@
     if (cmd === 'OPENLEAD,0' || cmd === 'OPENLEAD,OFF') { ds.openLeadGuard = false; handleIncomingLine('{"ok":1,"openLeadGuard":0}'); return; }
     if (cmd === 'GET') {
       handleIncomingLine(JSON.stringify({
-        fw: 'V8.6.1-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
+        fw: 'V8.6.2-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
         emdMs: ds.emdMs, intensityUs: ds.intensityUs, neuroHz: ds.neuroHz,
         phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat,
+        adaptSec: ds.adaptSec, adaptMk: ds.adaptMk ? 1 : 0, adaptOff: ds.adaptOff,
         medUs: state.nerveUs.MED, radUs: state.nerveUs.RAD, ulnUs: state.nerveUs.ULN,
         jitter: ds.jitter ? 1 : 0, ramp: ds.ramp ? 1 : 0, track: ds.track || 'SPLL', prc: state.prcActive ? 1 : 0,
         adapt: ds.adapt ? 1 : 0, adaptPct: ds.adaptPct, adaptRef: ds.adaptRef, adaptSt: ds.adaptSt,
@@ -3305,6 +3385,8 @@
       $('adaptBtn').textContent = l.adaptOn ? `Adapt: ${adaptPct}%` : 'Adapt: OFF';
       $('adaptBtn').className = l.adaptOn ? 'btn-teal' : '';
       $('adaptLiveBar').classList.toggle('hidden', !l.adaptOn);
+      $('adaptControlsRow').classList.toggle('hidden', !l.adaptOn);
+      $('legendAdaptWrap').classList.toggle('hidden', !l.adaptOn);
       if (l.adaptOn) {
         const badge = $('adaptStateBadge');
         badge.textContent = adaptStName;
@@ -3314,7 +3396,19 @@
         fill.style.width = `${adaptPct}%`;
         fill.style.background = adaptStyle.fill;
         $('adaptPctVal').textContent = `${adaptPct}%`;
+        $('adaptOffTag').classList.toggle('hidden', !state.adaptMultiKnob);
+        $('adaptOffTag').textContent = `Off ${state.adaptOffSec}s`;
         $('adaptRefVal').textContent = `Ref: ${Number(state.adaptRef || 0).toFixed(2)}`;
+        $('adaptMkBtn').textContent = state.adaptMultiKnob ? 'Multi-Knob: ON' : 'Multi-Knob: OFF';
+        $('adaptMkBtn').className = state.adaptMultiKnob ? 'btn-teal btn-sm' : 'btn-outline btn-sm';
+        $('adaptMkBtn').disabled = !connected;
+        $('adaptFbStrongBtn').disabled = !connected;
+        $('adaptFbWeakBtn').disabled = !connected;
+        document.querySelectorAll('.adapt-sec-btn').forEach((b) => {
+          const sec = Number(b.dataset.sec);
+          b.disabled = !connected;
+          b.className = (sec === Number(state.adaptIntervalSec)) ? 'adapt-sec-btn btn-teal btn-sm' : 'adapt-sec-btn btn-outline btn-sm';
+        });
       }
 
       const showPerNerve = isTpnsMode || state.manualMux === 'RAD' || state.manualMux === 'ULN';
@@ -3552,6 +3646,25 @@
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
+
+    // Subtle dashed teal ADAPT v2.0 scale overlay (0-100%)
+    if (samples.some((s) => s.adaptOn)) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < samples.length; i++) {
+        if (!samples[i].adaptOn) { started = false; continue; }
+        const x = (startIdx + i) * stepX;
+        const pct = Math.max(20, Math.min(100, Number(samples[i].adaptPct || 100)));
+        const y = h - 6 - ((pct - 10) / 95) * (h - 14);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawTrendCanvas() {
@@ -3639,18 +3752,22 @@
   $('tabGuideBtn').onclick = () => selectTab('guide');
 
   function selectGuidePage(page) {
-    const showWhy = page === 'why';
-    $('guidePageRef').classList.toggle('hidden', showWhy);
-    $('guidePageWhy').classList.toggle('hidden', !showWhy);
-    $('guidePageRefBtn').classList.toggle('btn-teal', !showWhy);
-    $('guidePageRefBtn').classList.toggle('btn-outline', showWhy);
-    $('guidePageWhyBtn').classList.toggle('btn-teal', showWhy);
-    $('guidePageWhyBtn').classList.toggle('btn-outline', !showWhy);
-    $('guidePageRefBtn').setAttribute('aria-selected', showWhy ? 'false' : 'true');
-    $('guidePageWhyBtn').setAttribute('aria-selected', showWhy ? 'true' : 'false');
+    const isRef = page === 'ref';
+    const isWhy = page === 'why';
+    const isPlace = page === 'place';
+    $('guidePageRef').classList.toggle('hidden', !isRef);
+    $('guidePageWhy').classList.toggle('hidden', !isWhy);
+    $('guidePagePlace').classList.toggle('hidden', !isPlace);
+    $('guidePageRefBtn').className = isRef ? 'btn-teal' : 'btn-outline';
+    $('guidePageWhyBtn').className = isWhy ? 'btn-teal' : 'btn-outline';
+    $('guidePagePlaceBtn').className = isPlace ? 'btn-teal' : 'btn-outline';
+    $('guidePageRefBtn').setAttribute('aria-selected', isRef ? 'true' : 'false');
+    $('guidePageWhyBtn').setAttribute('aria-selected', isWhy ? 'true' : 'false');
+    $('guidePagePlaceBtn').setAttribute('aria-selected', isPlace ? 'true' : 'false');
   }
   $('guidePageRefBtn').onclick = () => selectGuidePage('ref');
   $('guidePageWhyBtn').onclick = () => selectGuidePage('why');
+  $('guidePagePlaceBtn').onclick = () => selectGuidePage('place');
 
   // Presets Export / Import
   $('exportPresetsBtn').onclick = () => {
@@ -3776,6 +3893,16 @@
   $('jitterBtn').onclick = () => sendCommand('JITTER,TOGGLE');
   $('rampBtn').onclick = () => sendCommand('RAMP,TOGGLE');
   $('adaptBtn').onclick = () => sendCommand('ADAPT,TOGGLE');
+  $('adaptMkBtn').onclick = () => sendCommand('ADAPT_MK,TOGGLE');
+  $('adaptFbStrongBtn').onclick = () => sendCommand('ADAPT_FB,STRONG');
+  $('adaptFbWeakBtn').onclick = () => sendCommand('ADAPT_FB,WEAK');
+  document.querySelectorAll('.adapt-sec-btn').forEach((b) => {
+    b.onclick = () => {
+      state.adaptIntervalSec = Number(b.dataset.sec);
+      sendCommand(`ADAPT_SEC,${state.adaptIntervalSec}`);
+      renderLiveUpdate();
+    };
+  });
   $('calBtn').onclick = () => sendCommand('CAL');
   $('prcBtn').onclick = () => sendCommand(state.prcActive ? 'PRC_ABORT' : 'PRC');
   $('sumBtn').onclick = () => sendCommand('GET_SUM');

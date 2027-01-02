@@ -384,7 +384,8 @@ object TremorRepository {
                 deviceId = nextId,
                 tpnsPattern = if (state == ConnectionState.DISCONNECTED) 0 else it.tpnsPattern,
                 adaptPct = if (state == ConnectionState.DISCONNECTED) 100 else it.adaptPct,
-                adaptSt = if (state == ConnectionState.DISCONNECTED) 0 else it.adaptSt
+                adaptSt = if (state == ConnectionState.DISCONNECTED) 0 else it.adaptSt,
+                adaptOffSec = if (state == ConnectionState.DISCONNECTED) 2 else it.adaptOffSec
             )
         }
     }
@@ -556,6 +557,9 @@ object TremorRepository {
                             adaptPct = nextAdaptPct,
                             adaptSt = nextAdaptSt,
                             adaptRef = reply.adaptRef ?: current.adaptRef,
+                            adaptIntervalSec = reply.adaptSec ?: current.adaptIntervalSec,
+                            adaptMultiKnob = reply.adaptMk ?: current.adaptMultiKnob,
+                            adaptOffSec = reply.adaptOff ?: current.adaptOffSec,
                             latest = nextLatest,
                             lastMessage = when {
                                 reply.error != null -> "Error: ${reply.error}"

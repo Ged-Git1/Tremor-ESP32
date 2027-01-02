@@ -1,6 +1,13 @@
 // ============================================================================
-// TREMOR ESP32 — FIRMWARE V8.6.1-TPNS
+// TREMOR ESP32 — FIRMWARE V8.6.2-TPNS
 // ============================================================================
+// V8.6.2-TPNS = V8.6.1-TPNS + #17 Multi-Knob ADAPT & #19 User Feedback:
+//   - Optional Multi-Knob ADAPT (ADAPT_MK,0|1|TOGGLE, NVS "adapt_mk"):
+//       * Adaptive duty cycle (extends OFF rest 2->4->6 s before lowering PW)
+//       * Habituation countermeasure (auto JITTER / +/-1 Hz FREQ nudge)
+//       * Live micro-phase tracking (+/-15 deg dither in FES / Phase Alt)
+//       * Live TAPS Alt tremor-rate tracking (slow 15 s blend from activeHz)
+//   - In-session user feedback (ADAPT_FB,STRONG|WEAK) & GET adaptSec/Mk/Off
 // V8.6.1-TPNS = V8.6.0-TPNS + Response-Aware ADAPT v2.0:
 //   - Fast-attack / slow-decay dual-timescale controller (5% / 10% micro-steps)
 //   - OFF-window sampling (NEURO/TPNS/CR) + delta-power HOLD/BACKOFF guard
@@ -90,7 +97,7 @@
 // ============================================================================
 // FIRMWARE VERSION & UNIQUE DEVICE IDENTITY (eFuse MAC suffix)
 // ============================================================================
-#define FIRMWARE_VERSION "V8.6.1-TPNS"
+#define FIRMWARE_VERSION "V8.6.2-TPNS"
 char deviceIdHex[5] = "0000";
 char bleDeviceName[32] = "Tremor-S3-" FIRMWARE_VERSION;
 
@@ -379,6 +386,9 @@ const uint16_t ADAPT_BACKOFF_SAMPLES     = 1500; // ~15-25 s backoff cooldown wh
 const uint16_t ADAPT_ATTACK_TICK_SAMPLES = 100;  // 1.0 s continuous / ~1.7 s rhythmic smooth ramp cadence
 volatile uint8_t  adaptEnabled           = 0;    // 0=manual, 1=closed-loop ADAPT v2.0 scaling (20%..100%)
 volatile uint16_t adaptIntervalSec       = 60;   // 15..600 s slow-decay cadence
+volatile uint8_t  adaptMultiKnob         = 0;    // 0=PW-only, 1=#17 multi-knob (duty/habit/micro-PRC/TAPS)
+volatile uint16_t adaptOffSec            = 2;    // 2, 4, or 6 s rhythmic OFF rest (ADAPT multi-knob)
+volatile int8_t   adaptFeedbackPending   = 0;    // -1=STRONG, +1=WEAK (Core 0 sets, Core 1 applies)
 volatile uint8_t  adaptScalePct          = 100;  // 20%..100% (floored at MIN_PULSE_US = 20 us; never auto-zeros)
 volatile float    adaptSessionRef        = 0.8f; // Auto-refreshed session baseline (blended with cal_base)
 volatile uint8_t  adaptState             = 0;    // 0=INIT, 1=ATTACK, 2=DECAY, 3=HOLD, 4=BACKOFF, 5=STEADY
@@ -389,6 +399,7 @@ volatile bool nerveOverrideSet[3] = {false, false, false};
 
 static void resetAdaptScale() {
   adaptScalePct = 100;
+  adaptOffSec = 2;
   adaptState = 0;
   adaptResetPending = true;
 }
@@ -891,6 +902,53 @@ void handleBleCommand(char *cmd) {
       } else {
         bleNotify("{\"ok\":0,\"err\":\"ADAPT_SEC range 15-600\"}");
       }
+    } else if (!strncasecmp(tok, "ADAPT_MK,", 9)) {
+      char *arg = tok + 9;
+      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      adaptMultiKnob = 1;
+      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) { adaptMultiKnob = 0; adaptOffSec = 2; }
+      else if (!strcasecmp(arg, "TOGGLE")) {
+        adaptMultiKnob = adaptMultiKnob ? 0 : 1;
+        if (!adaptMultiKnob) adaptOffSec = 2;
+      } else {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_MK use 0|1|TOGGLE\"}");
+        continue;
+      }
+      markPendingSave();
+      char resp[64];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptMk\":%d,\"adaptOff\":%u}",
+               (int)adaptMultiKnob, (unsigned)adaptOffSec);
+      bleNotify(resp);
+    } else if (!strncasecmp(tok, "ADAPT_FB,", 9)) {
+      if (!adaptEnabled) {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_FB requires ADAPT ON\"}");
+        continue;
+      }
+      char *arg = tok + 9;
+      const char *label = nullptr;
+      if (!strcasecmp(arg, "STRONG")) {
+        uint8_t nextPct = (adaptScalePct >= (ADAPT_SCALE_MIN_PCT + 10))
+                          ? (uint8_t)(adaptScalePct - 10) : ADAPT_SCALE_MIN_PCT;
+        adaptScalePct = nextPct;
+        adaptSessionRef = constrain((float)adaptSessionRef * 1.15f, 0.25f, 8.0f);
+        adaptState = 4; // BACKOFF
+        adaptFeedbackPending = -1;
+        label = "STRONG";
+      } else if (!strcasecmp(arg, "WEAK")) {
+        adaptScalePct = (adaptScalePct <= 90) ? (uint8_t)(adaptScalePct + 10) : 100;
+        adaptSessionRef = constrain((float)adaptSessionRef * 0.85f, 0.25f, 8.0f);
+        adaptOffSec = 2;
+        adaptState = 1; // ATTACK
+        adaptFeedbackPending = 1;
+        label = "WEAK";
+      } else {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_FB use STRONG|WEAK\"}");
+        continue;
+      }
+      char resp[112];
+      snprintf(resp, sizeof(resp),
+               "{\"ok\":1,\"adaptFb\":\"%s\",\"adaptPct\":%u,\"adaptRef\":%.2f,\"adaptSt\":%u,\"adaptOff\":%u}",
+               label, (unsigned)adaptScalePct, (float)adaptSessionRef, (unsigned)adaptState, (unsigned)adaptOffSec);
+      bleNotify(resp);
     } else if (!strncasecmp(tok, "TRACK,", 6)) {
       char *arg = tok + 6;
       if (!strcasecmp(arg, "SPLL") || !strcasecmp(arg, "0"))       trackerMode = 0;
@@ -1094,10 +1152,12 @@ void handleBleCommand(char *cmd) {
       char resp[224];
       snprintf(resp, sizeof(resp),
         "{\"fw\":\"%s\",\"deviceId\":\"%s\",\"mode\":\"%s\",\"tpnsPat\":%u,"
-        "\"emdMs\":%.1f,\"intensityUs\":%d,\"neuroHz\":%d,\"phaseDeg\":%u}",
+        "\"emdMs\":%.1f,\"intensityUs\":%d,\"neuroHz\":%d,\"phaseDeg\":%u,"
+        "\"adaptSec\":%u,\"adaptMk\":%d,\"adaptOff\":%u}",
         FIRMWARE_VERSION, deviceIdHex, neuromodMode ? "NEURO" : "FES",
         (unsigned)tpnsPattern, tau_emd * 1000.0f, max_pulse_us,
-        (int)neuroFreqHz, (unsigned)(fesPhaseDeg % 360));
+        (int)neuroFreqHz, (unsigned)(fesPhaseDeg % 360),
+        (unsigned)adaptIntervalSec, adaptMultiKnob ? 1 : 0, (unsigned)adaptOffSec);
       bleNotify(resp);
 
       snprintf(resp, sizeof(resp),
@@ -1136,7 +1196,7 @@ void handleBleCommand(char *cmd) {
       }
     } else if (!strcasecmp(tok, "HELP")) {
       bleNotify("CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TPNS_CR|TPNS_SR|TPNS_TAPS|TOGGLE; MUX; PAUSE; SUSPEND; RESUME; GET; PING");
-      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-180; FREQ,5-20; JITTER; RAMP; TRACK; PRC; ADAPT; CAL; GET_SUM; CURR; HV; OPENLEAD");
+      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-180; FREQ,5-20; JITTER; RAMP; TRACK; PRC; ADAPT; ADAPT_SEC; ADAPT_MK; ADAPT_FB; CAL; GET_SUM; CURR; HV; OPENLEAD");
     } else {
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":0,\"err\":\"unknown cmd\"}");
@@ -2223,7 +2283,7 @@ void vControlTask(void *pvParameters) {
       tapsSide = 0;
     }
 
-    // Session statistics + ADAPT v2.0 response-aware closed-loop controller
+    // Session statistics + ADAPT v2.0 + #17 multi-knob closed-loop controller
     static uint16_t secSampleCnt = 0;
     static float    adaptShortEma = 0.0f;
     static float    adaptFastEma = 0.0f;
@@ -2239,6 +2299,30 @@ void vControlTask(void *pvParameters) {
     static bool     adaptBaseDone = false;
     static uint16_t adaptBaseSamples = 0;
     static float    adaptBaseSum = 0.0f;
+    // #17 Multi-knob state (owned exclusively by Core 1)
+    static uint32_t adaptActiveTicks = 0;
+    static float    adaptMinQuietEma = 999.0f;
+    static uint16_t adaptHabCooldown = 0;
+    static int8_t   adaptFreqNudgeDir = 1;
+    static uint8_t  microPrcStage = 0;       // 0=idle, 1=probe +15 deg, 2=probe -15 deg
+    static uint16_t microPrcCooldown = 3000; // 30 s between probes
+    static uint16_t microPrcSample = 0;
+    static uint16_t microPrcSavedDeg = 270;
+    static float    microPrcBasePwr = 0.0f;
+    static float    microPrcPlusPwr = 0.0f;
+    static float    microPrcAccum = 0.0f;
+    static uint16_t microPrcCnt = 0;
+    static float    tapsLiveHz = 5.0f;
+
+    bool microAllowed = (!suppressed && !calActive && !prcActive &&
+                         adaptEnabled && adaptMultiKnob &&
+                         (!modeSnap || patSnap == 4));
+    if (!microAllowed && microPrcStage != 0) {
+      fesPhaseDeg = microPrcSavedDeg;
+      microPrcStage = 0;
+      microPrcCooldown = 3000;
+    }
+
     if (!suppressed && !calActive) {
       portENTER_CRITICAL(&statsMux);
       if (++secSampleCnt >= 100) {
@@ -2268,14 +2352,52 @@ void vControlTask(void *pvParameters) {
         adaptBaseSum = 0.0f;
         adaptSessionRef = fmaxf((float)calBaselinePower, 0.35f);
         adaptScalePct = 100;
+        adaptOffSec = 2;
         adaptState = 0;
+        adaptActiveTicks = 0;
+        adaptMinQuietEma = 999.0f;
+        adaptHabCooldown = 0;
+        adaptFreqNudgeDir = 1;
+        tapsLiveHz = constrain((float)calPeakHz, 3.5f, 6.25f);
+        if (microPrcStage != 0) {
+          fesPhaseDeg = microPrcSavedDeg;
+          microPrcStage = 0;
+        }
+        microPrcCooldown = 3000;
       }
 
       if (adaptEnabled) {
         if (adaptCalRefRefresh) {
           adaptCalRefRefresh = false;
           adaptSessionRef = constrain((float)calBaselinePower, 0.25f, 8.0f);
+          tapsLiveHz = constrain((float)calPeakHz, 3.5f, 6.25f);
           adaptBaseDone = true;
+        }
+
+        // #19: Apply immediate Core 0 user feedback (STRONG/WEAK)
+        int8_t fb = adaptFeedbackPending;
+        if (fb != 0) {
+          adaptFeedbackPending = 0;
+          adaptEvalActive = false;
+          adaptEvalAccum = 0.0f;
+          adaptEvalCnt = 0;
+          adaptSlowAccum = 0.0f;
+          adaptSlowCnt = 0;
+          if (fb < 0) {
+            adaptBackoffRemaining = 2000;
+            adaptHoldRemaining = 0;
+            adaptState = 4;
+          } else {
+            adaptBackoffRemaining = 0;
+            adaptHoldRemaining = 0;
+            adaptOffSec = 2;
+            adaptState = 1;
+          }
+        }
+
+        // #17 Lever 4: Live TAPS Alt tremor-rate tracking (~15 s slow blend)
+        if (adaptMultiKnob && isLocked && activeHz >= 3.5f && activeHz <= 6.25f) {
+          tapsLiveHz = (0.99933f * tapsLiveHz) + (0.00067f * activeHz);
         }
 
         // #14: Sample strictly in quiet OFF windows during rhythmic modes to avoid twitch artifact
@@ -2307,6 +2429,9 @@ void vControlTask(void *pvParameters) {
                             (float)adaptSessionRef, initPwr, (float)calBaselinePower);
             }
           } else {
+            adaptActiveTicks++;
+            if (adaptHabCooldown > 0) adaptHabCooldown--;
+
             // Upward-only slow baseline drift so suppression is never normalized away
             if (adaptFastEma > 1.6f * curRef) {
               float nextRef = curRef + 0.0002f * (0.85f * adaptFastEma - curRef);
@@ -2319,6 +2444,82 @@ void vControlTask(void *pvParameters) {
             adaptFastEma  = (0.9967f * adaptFastEma) + (0.0033f * cleanPwr);
             adaptSlowAccum += cleanPwr;
             adaptSlowCnt++;
+
+            if (adaptFastEma < adaptMinQuietEma && adaptFastEma < 0.65f * curRef) {
+              adaptMinQuietEma = adaptFastEma;
+            }
+
+            // #17 Lever 2: Habituation countermeasure (auto JITTER / +/-1 Hz FREQ nudge)
+            if (adaptMultiKnob && hasRhythmicOffWin &&
+                adaptActiveTicks >= 18000UL && adaptHabCooldown == 0 &&
+                adaptMinQuietEma < 0.65f * curRef &&
+                adaptFastEma > 1.45f * adaptMinQuietEma &&
+                adaptFastEma > 0.75f * curRef &&
+                adaptScalePct >= 80) {
+              if (!jitterEnabled) {
+                jitterEnabled = 1;
+                Serial.println("[ADAPT-MK] Habituation detected — JITTER auto-enabled.");
+              } else {
+                int nextHz = (int)neuroFreqHz + (int)adaptFreqNudgeDir;
+                if (nextHz > 14) { adaptFreqNudgeDir = -1; nextHz = (int)neuroFreqHz - 1; }
+                else if (nextHz < 8) { adaptFreqNudgeDir = 1; nextHz = (int)neuroFreqHz + 1; }
+                neuroFreqHz = (uint8_t)constrain(nextHz, 8, 14);
+                Serial.printf("[ADAPT-MK] Habituation detected — FREQ nudged to %u Hz.\n", (unsigned)neuroFreqHz);
+              }
+              adaptHabCooldown = 12000; // 120 s cooldown
+              adaptMinQuietEma = adaptFastEma;
+            }
+
+            // #17 Lever 3: Live micro-phase tracking (+/-15 deg dither in FES / Phase Alt)
+            if (microAllowed && isLocked) {
+              if (microPrcStage == 0) {
+                if (microPrcCooldown > 0) {
+                  microPrcCooldown--;
+                } else if (adaptFastEma > 0.60f * curRef) {
+                  microPrcSavedDeg = fesPhaseDeg;
+                  microPrcBasePwr = adaptFastEma;
+                  microPrcStage = 1;
+                  microPrcSample = 0;
+                  microPrcAccum = 0.0f;
+                  microPrcCnt = 0;
+                  fesPhaseDeg = (uint16_t)((microPrcSavedDeg + 15) % 360);
+                }
+              } else {
+                if (microPrcSample >= 50) {
+                  microPrcAccum += cleanPwr;
+                  microPrcCnt++;
+                }
+                if (++microPrcSample >= 400) {
+                  float avgPwr = (microPrcCnt > 0) ? (microPrcAccum / (float)microPrcCnt) : cleanPwr;
+                  if (microPrcStage == 1) {
+                    microPrcPlusPwr = avgPwr;
+                    microPrcStage = 2;
+                    microPrcSample = 0;
+                    microPrcAccum = 0.0f;
+                    microPrcCnt = 0;
+                    fesPhaseDeg = (uint16_t)((microPrcSavedDeg + 345) % 360);
+                  } else {
+                    float minusPwr = avgPwr;
+                    float bestPwr = microPrcBasePwr;
+                    uint16_t bestDeg = microPrcSavedDeg;
+                    if (microPrcPlusPwr < bestPwr * 0.90f && microPrcPlusPwr <= minusPwr) {
+                      bestPwr = microPrcPlusPwr;
+                      bestDeg = (uint16_t)((microPrcSavedDeg + 15) % 360);
+                    } else if (minusPwr < bestPwr * 0.90f) {
+                      bestPwr = minusPwr;
+                      bestDeg = (uint16_t)((microPrcSavedDeg + 345) % 360);
+                    }
+                    fesPhaseDeg = bestDeg;
+                    if (bestDeg != microPrcSavedDeg) {
+                      Serial.printf("[ADAPT-MK] Micro-PRC phase %u -> %u deg (pwr %.2f -> %.2f)\n",
+                                    (unsigned)microPrcSavedDeg, (unsigned)bestDeg, microPrcBasePwr, bestPwr);
+                    }
+                    microPrcStage = 0;
+                    microPrcCooldown = 3000;
+                  }
+                }
+              }
+            }
 
             // #14: Post-step delta-Pwr evaluation window (HOLD sweet spot / BACKOFF rebound)
             if (adaptEvalActive) {
@@ -2363,8 +2564,11 @@ void vControlTask(void *pvParameters) {
             // Single-step eval pauses further attacks ONLY once short EMA settles near fast EMA
             if (++adaptAttackCnt >= ADAPT_ATTACK_TICK_SAMPLES) {
               adaptAttackCnt = 0;
-              if (adaptFastEma > 0.75f * curRef && adaptScalePct < 100 &&
+              if (adaptFastEma > 0.75f * curRef && (adaptScalePct < 100 || adaptOffSec > 2) &&
                   !adaptEvalActive && adaptBackoffRemaining == 0 && adaptHoldRemaining == 0) {
+                if (adaptMultiKnob && adaptOffSec > 2) {
+                  adaptOffSec = 2; // Snap rest extension back to 2 s immediately on flare
+                }
                 uint8_t stepUp = (adaptFastEma > 1.25f * curRef || adaptShortEma > 1.25f * curRef) ? 10 : 5;
                 adaptScalePct = (adaptScalePct <= (uint8_t)(100 - stepUp))
                                 ? (uint8_t)(adaptScalePct + stepUp) : 100;
@@ -2377,23 +2581,33 @@ void vControlTask(void *pvParameters) {
                   adaptEvalCnt = 0;
                   adaptPrevStepPwr = fmaxf(adaptShortEma, adaptFastEma);
                 }
-                Serial.printf("[ADAPT] ATTACK pct=%u%% (ema=%.2f short=%.2f ref=%.2f)\n",
-                              (unsigned)adaptScalePct, adaptFastEma, adaptShortEma, curRef);
+                Serial.printf("[ADAPT] ATTACK pct=%u%% off=%us (ema=%.2f short=%.2f ref=%.2f)\n",
+                              (unsigned)adaptScalePct, (unsigned)adaptOffSec, adaptFastEma, adaptShortEma, curRef);
               }
             }
 
-            // #13: Slow decay step-down (-5% or -10% micro-steps, floored at 20% / >=20 us)
-            uint32_t decayTarget = (uint32_t)constrain((int)adaptIntervalSec, 15, 600) *
-                                   (hasRhythmicOffWin ? 55UL : 100UL);
+            // #13 + #17 Lever 1: Slow decay (extends OFF rest 2->4->6 s before dropping PW below 60%)
+            uint16_t offSecNow = (adaptMultiKnob && hasRhythmicOffWin) ? adaptOffSec : 2;
+            uint32_t effRate = hasRhythmicOffWin
+              ? (((uint32_t)offSecNow * 100UL - 25UL) * 100UL) / (100UL + (uint32_t)offSecNow * 100UL)
+              : 100UL;
+            uint32_t decayTarget = (uint32_t)constrain((int)adaptIntervalSec, 15, 600) * effRate;
             if (adaptSlowCnt >= decayTarget) {
               float slowAvg = adaptSlowAccum / (float)adaptSlowCnt;
-              if (slowAvg < 0.35f * curRef && adaptScalePct > ADAPT_SCALE_MIN_PCT && !adaptEvalActive) {
-                uint8_t stepDown = (slowAvg < 0.15f * curRef) ? 10 : 5;
-                adaptScalePct = (adaptScalePct >= (uint8_t)(ADAPT_SCALE_MIN_PCT + stepDown))
-                                ? (uint8_t)(adaptScalePct - stepDown) : ADAPT_SCALE_MIN_PCT;
-                adaptState = 2;
-                Serial.printf("[ADAPT] DECAY pct=%u%% (avg=%.2f ref=%.2f)\n",
-                              (unsigned)adaptScalePct, slowAvg, curRef);
+              if (slowAvg < 0.35f * curRef && !adaptEvalActive) {
+                if (adaptMultiKnob && hasRhythmicOffWin && adaptScalePct <= 60 && adaptOffSec < 6) {
+                  adaptOffSec = (uint16_t)(adaptOffSec + 2);
+                  adaptState = 2;
+                  Serial.printf("[ADAPT-MK] DECAY rest extended -> %us (pct=%u%% avg=%.2f ref=%.2f)\n",
+                                (unsigned)adaptOffSec, (unsigned)adaptScalePct, slowAvg, curRef);
+                } else if (adaptScalePct > ADAPT_SCALE_MIN_PCT) {
+                  uint8_t stepDown = (slowAvg < 0.15f * curRef) ? 10 : 5;
+                  adaptScalePct = (adaptScalePct >= (uint8_t)(ADAPT_SCALE_MIN_PCT + stepDown))
+                                  ? (uint8_t)(adaptScalePct - stepDown) : ADAPT_SCALE_MIN_PCT;
+                  adaptState = 2;
+                  Serial.printf("[ADAPT] DECAY pct=%u%% (avg=%.2f ref=%.2f)\n",
+                                (unsigned)adaptScalePct, slowAvg, curRef);
+                }
               } else if (!adaptEvalActive && adaptHoldRemaining == 0 && adaptBackoffRemaining == 0) {
                 adaptState = 5;
               }
@@ -2469,7 +2683,9 @@ void vControlTask(void *pvParameters) {
         activePulseWidth = 0;
         if (!muxManualOverride && muxChannel != 0) applyMuxChannelSafe(0);
       } else {
-        float tapsHz = constrain((float)calPeakHz, 3.5f, 6.25f);
+        float tapsHz = (adaptEnabled && adaptMultiKnob)
+          ? constrain(tapsLiveHz, 3.5f, 6.25f)
+          : constrain((float)calPeakHz, 3.5f, 6.25f);
         uint16_t halfSamples = (uint16_t)constrain((int)lroundf(FS / (2.0f * tapsHz)), 8, 15);
         tapsTick++;
         if (tapsTick >= halfSamples) {
@@ -2533,8 +2749,11 @@ void vControlTask(void *pvParameters) {
           switchedThisTick = true;
         }
         uint16_t curSampleInOn = neuroScheduleSample;
+        uint16_t offSamples = (adaptEnabled && adaptMultiKnob)
+          ? (uint16_t)(constrain((int)adaptOffSec, 2, 6) * 100)
+          : NEURO_OFF_SAMPLES;
         neuroScheduleSample++;
-        if (neuroScheduleSample >= NEURO_ON_SAMPLES + NEURO_OFF_SAMPLES) {
+        if (neuroScheduleSample >= NEURO_ON_SAMPLES + offSamples) {
           neuroScheduleSample = 0;
           tpnsStep = (uint8_t)((tpnsStep + 1) % 6);
           if (patSnap == 5) {
@@ -2720,6 +2939,7 @@ struct NvsSnapshot {
   uint8_t track;
   uint8_t adapt;
   uint16_t adapt_s;
+  uint8_t adapt_mk;
   int np0;
   int np1;
   int np2;
@@ -2743,6 +2963,7 @@ static void snapshotCurrentNvs(struct NvsSnapshot &dst) {
   dst.track      = trackerMode;
   dst.adapt      = adaptEnabled;
   dst.adapt_s    = adaptIntervalSec;
+  dst.adapt_mk   = adaptMultiKnob;
   dst.np0        = nerveMaxPulseUs[0];
   dst.np1        = nerveMaxPulseUs[1];
   dst.np2        = nerveMaxPulseUs[2];
@@ -2879,7 +3100,8 @@ void vTelemetryTask(void *pvParameters) {
         (cur.neuromod   != savedNvs.neuromod)   || (cur.neuro_freq != savedNvs.neuro_freq) ||
         (cur.jitter     != savedNvs.jitter)     || (cur.ramp       != savedNvs.ramp)       ||
         (cur.track      != savedNvs.track)      || (cur.adapt      != savedNvs.adapt)      ||
-        (cur.adapt_s    != savedNvs.adapt_s)    || (cur.np0        != savedNvs.np0)        ||
+        (cur.adapt_s    != savedNvs.adapt_s)    || (cur.adapt_mk   != savedNvs.adapt_mk)   ||
+        (cur.np0        != savedNvs.np0)        ||
         (cur.np1        != savedNvs.np1)        || (cur.np2        != savedNvs.np2)        ||
         (cur.fes_phase  != savedNvs.fes_phase)  || (cur.tpns_pat   != savedNvs.tpns_pat)   ||
         (cur.cal_base   != savedNvs.cal_base)   || (cur.curr_ma    != savedNvs.curr_ma)    ||
@@ -2922,6 +3144,7 @@ void vTelemetryTask(void *pvParameters) {
             if (cur.track      != savedNvs.track)      { prefs.putUInt("track", cur.track); writtenKeys++; }
             if (cur.adapt      != savedNvs.adapt)      { prefs.putUInt("adapt", cur.adapt); writtenKeys++; }
             if (cur.adapt_s    != savedNvs.adapt_s)    { prefs.putUInt("adapt_s", cur.adapt_s); writtenKeys++; }
+            if (cur.adapt_mk   != savedNvs.adapt_mk)   { prefs.putUInt("adapt_mk", cur.adapt_mk); writtenKeys++; }
             if (cur.np0        != savedNvs.np0)        { prefs.putInt("np0", cur.np0); writtenKeys++; }
             if (cur.np1        != savedNvs.np1)        { prefs.putInt("np1", cur.np1); writtenKeys++; }
             if (cur.np2        != savedNvs.np2)        { prefs.putInt("np2", cur.np2); writtenKeys++; }
@@ -3287,6 +3510,7 @@ void setup() {
   trackerMode = (uint8_t)constrain((int)prefs.getUInt("track", 0), 0, 2);
   adaptEnabled = prefs.getUInt("adapt", 0) ? 1 : 0;
   adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 15, 600);
+  adaptMultiKnob = prefs.getUInt("adapt_mk", 0) ? 1 : 0;
   int nerveDef = min((int)max_pulse_us, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[0] = constrain(prefs.getInt("np0", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);

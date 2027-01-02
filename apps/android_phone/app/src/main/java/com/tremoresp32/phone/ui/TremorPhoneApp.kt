@@ -456,7 +456,10 @@ private fun DashboardTab(
                     ulnMaxUs = state.ulnMaxUs,
                     adaptPct = state.adaptPct,
                     adaptSt = state.adaptSt,
-                    adaptRef = state.adaptRef
+                    adaptRef = state.adaptRef,
+                    adaptIntervalSec = state.adaptIntervalSec,
+                    adaptMultiKnob = state.adaptMultiKnob,
+                    adaptOffSec = state.adaptOffSec
                 )
             }
         }
@@ -516,7 +519,10 @@ private fun TpnsAdaptiveCard(
     ulnMaxUs: Int,
     adaptPct: Int,
     adaptSt: Int,
-    adaptRef: Float
+    adaptRef: Float,
+    adaptIntervalSec: Int,
+    adaptMultiKnob: Boolean,
+    adaptOffSec: Int
 ) {
     var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 180f)) }
     var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 180f)) }
@@ -771,11 +777,74 @@ private fun TpnsAdaptiveCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    if (adaptMultiKnob) {
+                        Text(
+                            text = "Off ${adaptOffSec}s",
+                            color = Color(0xFF99F6E4),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Text(
                         text = "Ref ${"%.2f".format(adaptRef)}",
                         color = Color(0xFF94A3B8),
                         fontSize = 10.sp
                     )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("ADAPT_MK,TOGGLE") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1.1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (adaptMultiKnob) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
+                    ) { Text(if (adaptMultiKnob) "Multi-Knob: ON" else "Multi-Knob: OFF", fontSize = 10.sp, maxLines = 1) }
+
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("ADAPT_FB,STRONG") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF4C0519),
+                            contentColor = Color(0xFFFECDD3)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
+                    ) { Text("Strong −10%", fontSize = 10.sp, maxLines = 1) }
+
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("ADAPT_FB,WEAK") },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF451A03),
+                            contentColor = Color(0xFFFDE68A)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
+                    ) { Text("Weak +10%", fontSize = 10.sp, maxLines = 1) }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Decay:", color = Color(0xFF94A3B8), fontSize = 10.sp)
+                    listOf(15, 30, 60, 120).forEach { sec ->
+                        FilledTonalButton(
+                            onClick = { TremorRepository.sendCommand("ADAPT_SEC,$sec") },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (adaptIntervalSec == sec) Color(0xFF0D9488) else Color(0xFF1E293B),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)
+                        ) { Text("${sec}s", fontSize = 10.sp, maxLines = 1) }
+                    }
                 }
             }
 
@@ -1463,6 +1532,9 @@ private fun LiveGraphCard(state: TremorUiState) {
                     LegendDot(Color(0xFFF59E0B), "MED")
                     LegendDot(Color(0xFFEC4899), "RAD")
                     LegendDot(Color(0xFF22C55E), "ULN")
+                    if (state.latest.adaptOn) {
+                        LegendDot(Color(0xFF2DD4BF), "Ad%")
+                    }
                 }
             }
 
@@ -1786,6 +1858,35 @@ private fun TremorPhoneWaveformCanvas(
             color = ColorWaveform,
             style = Stroke(width = 3f, cap = StrokeCap.Round)
         )
+
+        if (samples.any { it.adaptOn }) {
+            val adaptPath = Path()
+            var started = false
+            samples.forEachIndexed { idx, s ->
+                if (!s.adaptOn) {
+                    started = false
+                } else {
+                    val x = idx * stepX
+                    val pct = s.adaptPct.coerceIn(20, 100)
+                    val y = h - 8f - ((pct - 10f) / 95f) * (h - 18f)
+                    if (!started) {
+                        adaptPath.moveTo(x, y)
+                        started = true
+                    } else {
+                        adaptPath.lineTo(x, y)
+                    }
+                }
+            }
+            drawPath(
+                path = adaptPath,
+                color = Color(0xBB2DD4BF),
+                style = Stroke(
+                    width = 2f,
+                    cap = StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                )
+            )
+        }
     }
 }
 
@@ -2106,7 +2207,17 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     contentColor = Color.White
                 )
             ) {
-                Text("Why & Benefits", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Why", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            FilledTonalButton(
+                onClick = { guidePage = 2 },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (guidePage == 2) Color(0xFF0D9488) else Color(0xFF1E293B),
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Placement", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -2124,7 +2235,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "1-Ch MED",
                     badgeBg = Color(0xFF0C4A6E),
                     badgeFg = Color(0xFFBAE6FD),
-                    description = "Tremor-phase-locked stimulation on the Median nerve. Uses your selected SPLL / GYRO / BMFLC tracker to fire in sync with your tremor cycle to counteract motion. Uses EMD Delay, Phase Offset, and optional Auto Phase (32 s); Frequency, Jitter, and Ramp do not apply."
+                    description = "Tremor-phase-locked stimulation on the forearm extensor/antagonist muscle belly (or volar flexors). Uses your selected SPLL / GYRO / BMFLC tracker to fire in sync with your tremor cycle to counteract motion. Uses EMD Delay, Phase Offset, and optional Auto Phase (32 s); Frequency, Jitter, and Ramp do not apply."
                 )
                 GuideEntryRow(
                     title = "NEURO — Rhythmic Neuromodulation",
@@ -2293,7 +2404,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                 )
             }
         }
-                } else {
+                } else if (guidePage == 1) {
                     item {
                         GuideSectionCard(title = "Quick-Pick by Goal", subtitle = "Condition & Hardware") {
                             GuideEntryRow(
@@ -2476,6 +2587,57 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                                 badgeBg = Color(0xFF1E293B),
                                 badgeFg = Color(0xFFCBD5E1),
                                 description = "Open-source research prototype, not a certified medical device. Always test on dummy load resistors first. Never attach electrodes while USB-C is connected (PIN_USB_DET latches HV off for galvanic isolation) or across the chest, neck, head, broken skin, or implanted devices."
+                            )
+                        }
+                    }
+                } else {
+                    item {
+                        GuideSectionCard(title = "Electrode Placement Layouts", subtitle = "4 Layouts") {
+                            GuideEntryRow(
+                                title = "Layout 1 — FES (Dorsal Forearm)",
+                                badge = "20–500 µs",
+                                badgeBg = Color(0xFF0C4A6E),
+                                badgeFg = Color(0xFFBAE6FD),
+                                description = "Two 30×30–40×40 mm pads along the dorsal extensor muscle belly (2–3 cm clear skin gap). Use GYRO or BMFLC + Auto Phase (32 s) to tune anti-phase counteraction."
+                            )
+                            GuideEntryRow(
+                                title = "Layout 2 — NEURO & SR Noise (1-Ch MED)",
+                                badge = "40 µs • ≤180 µs",
+                                badgeBg = Color(0xFF451A03),
+                                badgeFg = Color(0xFFFDE68A),
+                                description = "Two 20–25 mm pads over volar wrist median nerve (1–2 cm proximal to crease, 1.5–2 cm gap). Target crisp thumb/index/middle tingle (shift toward thumb if pinky tingles). SR Noise uses ≤ 60 µs."
+                            )
+                            GuideEntryRow(
+                                title = "Layout 3 — 2-Ch TPNS (MED + RAD + COM)",
+                                badge = "Shared ELEC_B",
+                                badgeBg = Color(0xFF134E4A),
+                                badgeFg = Color(0xFF99F6E4),
+                                description = "MED (volar center, J2), RAD (thumb/radial edge, J3), and larger 30×50 mm dorsal COM return (ELEC_B). Keep ≥ 10–15 mm gaps. Used by TPNS 2-Ch, Phase Alt (≤ 8 Hz), and TAPS Alt."
+                            )
+                            GuideEntryRow(
+                                title = "Layout 4 — 3-Ch Clock Face (Right Wrist)",
+                                badge = "3-Ch / CR",
+                                badgeBg = Color(0xFF052E16),
+                                badgeFg = Color(0xFFBBF7D0),
+                                description = "12:00 COM (30×50 mm dorsal), 6:00 MED (J2), 9:00 RAD (J3), 3:00 ULN (J4) — 20–25 mm active pads with ≥ 10–15 mm insulating gaps."
+                            )
+                        }
+                    }
+                    item {
+                        GuideSectionCard(title = "4-Snap Elastic Wristband Rules", subtitle = "80 V Safety") {
+                            GuideEntryRow(
+                                title = "Zero Exposed Outer Metal",
+                                badge = "Critical",
+                                badgeBg = Color(0xFF4C0519),
+                                badgeFg = Color(0xFFFECDD3),
+                                description = "Mount 3.5–3.9 mm female sockets facing skin for hydrogel pads. Shroud all outer snap faces/joints with PVC/silicone boots plus an insulating outer layer so 80 V can never cause an arm-to-arm shock."
+                            )
+                            GuideEntryRow(
+                                title = "Wiring & Dry Pads",
+                                badge = "Build Tip",
+                                badgeBg = Color(0xFF1E293B),
+                                badgeFg = Color(0xFFCBD5E1),
+                                description = "Route 26–28 AWG silicone wire in a zig-zag S-wave between elastic layers for strain relief. For dry conductive-silicone/silver-fabric pads, lightly mist water or ECG gel to lower impedance for ADS1015 contact guard."
                             )
                         }
                     }
