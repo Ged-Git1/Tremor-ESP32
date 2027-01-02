@@ -1,6 +1,17 @@
 // ============================================================================
-// TREMOR ESP32 — FIRMWARE V8.6.2-TPNS
+// TREMOR ESP32 — FIRMWARE V8.6.3-TPNS
 // ============================================================================
+// V8.6.3-TPNS = V8.6.2-TPNS + #14 Per-Nerve Weighting & #18 Rev E HW Adapt:
+//   - #14 Per-Nerve Response Weighting (ADAPT_NW,0|1|TOGGLE, NVS "adapt_nw"):
+//       * Tracks post-burst OFF-window tremor power separately for MED/RAD/ULN
+//         in TPNS 2-Ch / 3-Ch / CR 3-Ch; biases weights (70..115%, clamped <=100%
+//         ceiling) toward stronger-responding nerves (slew <=3%/cycle).
+//   - #18 Rev D Compact / Rev E HW Adaptation (ADAPT_HW,0|1|TOGGLE, NVS "adapt_hw"):
+//       * Current-first scaling on MCP4728 DAC A (0.5..targetCurrentMa mA) while
+//         holding pulse width constant for cleaner strength-duration selectivity.
+//       * Dynamic HV headroom tracking (MCP4728 DAC B + ADS1015 SENSE_TAP delta)
+//         stepping 74..targetHvVolts V to minimize boost draw while preserving
+//         compliance margin; instant snap back on open-lead / disable.
 // V8.6.2-TPNS = V8.6.1-TPNS + #17 Multi-Knob ADAPT & #19 User Feedback:
 //   - Optional Multi-Knob ADAPT (ADAPT_MK,0|1|TOGGLE, NVS "adapt_mk"):
 //       * Adaptive duty cycle (extends OFF rest 2->4->6 s before lowering PW)
@@ -97,7 +108,7 @@
 // ============================================================================
 // FIRMWARE VERSION & UNIQUE DEVICE IDENTITY (eFuse MAC suffix)
 // ============================================================================
-#define FIRMWARE_VERSION "V8.6.2-TPNS"
+#define FIRMWARE_VERSION "V8.6.3-TPNS"
 char deviceIdHex[5] = "0000";
 char bleDeviceName[32] = "Tremor-S3-" FIRMWARE_VERSION;
 
@@ -365,9 +376,15 @@ volatile bool openLeadResetPending  = false;
 volatile bool contactOk             = true;
 volatile int  senseTapMv            = 0;
 
-volatile float targetCurrentMa      = 8.0f;   // 0.5..10.0 mA (CH A)
-volatile float targetHvVolts        = 80.0f;  // 74.0..80.0 V (CH B via R34=150k)
+volatile float targetCurrentMa      = 8.0f;   // 0.5..10.0 mA (CH A user ceiling)
+volatile float targetHvVolts        = 80.0f;  // 74.0..80.0 V (CH B user ceiling via R34=150k)
+volatile float activeCurrentMa      = 8.0f;   // #18A: Live DAC A output (<= targetCurrentMa)
+volatile float activeHvVolts        = 80.0f;  // #18B: Live DAC B output (74..targetHvVolts)
 volatile bool  openLeadGuardEnabled = true;
+volatile bool  hvHeadroomResetPending = false;
+volatile bool  adaptMetaNotifyPending = false;
+volatile int   senseLastDeltaMv       = 0;
+volatile bool  sensePulseSampleReady  = false;
 
 // ============================================================================
 // V8.4.0-TPNS: JITTER, PER-NERVE BOUNDS, ADAPT, 10s GOERTZEL CAL & SUMMARY
@@ -387,6 +404,9 @@ const uint16_t ADAPT_ATTACK_TICK_SAMPLES = 100;  // 1.0 s continuous / ~1.7 s rh
 volatile uint8_t  adaptEnabled           = 0;    // 0=manual, 1=closed-loop ADAPT v2.0 scaling (20%..100%)
 volatile uint16_t adaptIntervalSec       = 60;   // 15..600 s slow-decay cadence
 volatile uint8_t  adaptMultiKnob         = 0;    // 0=PW-only, 1=#17 multi-knob (duty/habit/micro-PRC/TAPS)
+volatile uint8_t  adaptNerveWeight       = 0;    // #14: 0=uniform, 1=per-nerve weighting (TPNS 2/3/CR)
+volatile uint8_t  nerveWeightPct[3]      = {100, 100, 100}; // 70..115% (combined w/ adaptScalePct, <=100%)
+volatile uint8_t  adaptHwMode            = 0;    // #18: 0=PW scaling, 1=MCP4728 I-first + HV headroom
 volatile uint16_t adaptOffSec            = 2;    // 2, 4, or 6 s rhythmic OFF rest (ADAPT multi-knob)
 volatile int8_t   adaptFeedbackPending   = 0;    // -1=STRONG, +1=WEAK (Core 0 sets, Core 1 applies)
 volatile uint8_t  adaptScalePct          = 100;  // 20%..100% (floored at MIN_PULSE_US = 20 us; never auto-zeros)
@@ -401,13 +421,33 @@ static void resetAdaptScale() {
   adaptScalePct = 100;
   adaptOffSec = 2;
   adaptState = 0;
+  nerveWeightPct[0] = 100;
+  nerveWeightPct[1] = 100;
+  nerveWeightPct[2] = 100;
+  activeCurrentMa = targetCurrentMa;
+  activeHvVolts = targetHvVolts;
+  hvHeadroomResetPending = true;
+  if (mcp4728Present) dacDirty = true;
   adaptResetPending = true;
 }
 
-static int applyAdaptScale(int chMaxUs, int ceiling) {
+static int effectiveAdaptPct(uint8_t chIdx) {
+  extern volatile uint8_t neuromodMode;
+  if (!adaptEnabled) return 100;
+  int pct = (int)adaptScalePct;
+  if (adaptNerveWeight && chIdx < 3 && neuromodMode &&
+      (tpnsPattern == 2 || tpnsPattern == 3 || tpnsPattern == 5)) {
+    pct = (pct * (int)nerveWeightPct[chIdx]) / 100;
+  }
+  return constrain(pct, (int)ADAPT_SCALE_MIN_PCT, 100);
+}
+
+static int applyAdaptScale(int chMaxUs, int ceiling, uint8_t chIdx = 0) {
   int clamped = constrain(chMaxUs, MIN_PULSE_US, ceiling);
   if (!adaptEnabled) return clamped;
-  int scaled = (clamped * (int)adaptScalePct) / 100;
+  // #18A: When HW adapt is active with MCP4728, hold pulse width steady and scale peak current instead
+  if (adaptHwMode && mcp4728Present) return clamped;
+  int scaled = (clamped * effectiveAdaptPct(chIdx)) / 100;
   int rounded = ((scaled + 2) / 5) * 5;
   return constrain(rounded, MIN_PULSE_US, clamped);
 }
@@ -918,6 +958,45 @@ void handleBleCommand(char *cmd) {
       snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptMk\":%d,\"adaptOff\":%u}",
                (int)adaptMultiKnob, (unsigned)adaptOffSec);
       bleNotify(resp);
+    } else if (!strncasecmp(tok, "ADAPT_NW,", 9)) {
+      char *arg = tok + 9;
+      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      adaptNerveWeight = 1;
+      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) adaptNerveWeight = 0;
+      else if (!strcasecmp(arg, "TOGGLE"))                      adaptNerveWeight = adaptNerveWeight ? 0 : 1;
+      else {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_NW use 0|1|TOGGLE\"}");
+        continue;
+      }
+      nerveWeightPct[0] = 100;
+      nerveWeightPct[1] = 100;
+      nerveWeightPct[2] = 100;
+      markPendingSave();
+      char resp[72];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptNw\":%d,\"nw\":[100,100,100]}",
+               (int)adaptNerveWeight);
+      bleNotify(resp);
+    } else if (!strncasecmp(tok, "ADAPT_HW,", 9)) {
+      if (!mcp4728Present) {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_HW requires MCP4728 DAC\"}");
+        continue;
+      }
+      char *arg = tok + 9;
+      if (!strcasecmp(arg, "1") || !strcasecmp(arg, "ON"))      adaptHwMode = 1;
+      else if (!strcasecmp(arg, "0") || !strcasecmp(arg, "OFF")) adaptHwMode = 0;
+      else if (!strcasecmp(arg, "TOGGLE"))                      adaptHwMode = adaptHwMode ? 0 : 1;
+      else {
+        bleNotify("{\"ok\":0,\"err\":\"ADAPT_HW use 0|1|TOGGLE\"}");
+        continue;
+      }
+      activeCurrentMa = targetCurrentMa;
+      activeHvVolts = targetHvVolts;
+      hvHeadroomResetPending = true;
+      dacDirty = true;
+      markPendingSave();
+      char resp[80];
+      snprintf(resp, sizeof(resp), "{\"ok\":1,\"adaptHw\":%d,\"actMa\":%.1f,\"actHv\":%.1f}",
+               (int)adaptHwMode, (float)activeCurrentMa, (float)activeHvVolts);
+      bleNotify(resp);
     } else if (!strncasecmp(tok, "ADAPT_FB,", 9)) {
       if (!adaptEnabled) {
         bleNotify("{\"ok\":0,\"err\":\"ADAPT_FB requires ADAPT ON\"}");
@@ -1101,10 +1180,13 @@ void handleBleCommand(char *cmd) {
         float ma = atof(tok + 5);
         if (ma >= CURR_MIN_MA - 0.01f && ma <= CURR_MAX_MA + 0.01f) {
           targetCurrentMa = constrain(ma, CURR_MIN_MA, CURR_MAX_MA);
+          activeCurrentMa = targetCurrentMa;
+          hvHeadroomResetPending = true;
           dacDirty = true;
           markPendingSave();
           char resp[72];
-          snprintf(resp, sizeof(resp), "{\"ok\":1,\"currMa\":%.1f,\"dac\":1}", (float)targetCurrentMa);
+          snprintf(resp, sizeof(resp), "{\"ok\":1,\"currMa\":%.1f,\"actMa\":%.1f,\"dac\":1}",
+                   (float)targetCurrentMa, (float)activeCurrentMa);
           bleNotify(resp);
         } else {
           bleNotify("{\"ok\":0,\"err\":\"CURR range 0.5-10.0 mA\"}");
@@ -1117,10 +1199,13 @@ void handleBleCommand(char *cmd) {
         float hv = atof(tok + 3);
         if (hv >= HV_TRIM_MIN_V - 0.01f && hv <= HV_TRIM_MAX_V + 0.01f) {
           targetHvVolts = constrain(hv, HV_TRIM_MIN_V, HV_TRIM_MAX_V);
+          activeHvVolts = targetHvVolts;
+          hvHeadroomResetPending = true;
           dacDirty = true;
           markPendingSave();
           char resp[72];
-          snprintf(resp, sizeof(resp), "{\"ok\":1,\"targetHv\":%.1f,\"dac\":1}", (float)targetHvVolts);
+          snprintf(resp, sizeof(resp), "{\"ok\":1,\"targetHv\":%.1f,\"actHv\":%.1f,\"dac\":1}",
+                   (float)targetHvVolts, (float)activeHvVolts);
           bleNotify(resp);
         } else {
           bleNotify("{\"ok\":0,\"err\":\"HV range 74-80 V\"}");
@@ -1186,6 +1271,13 @@ void handleBleCommand(char *cmd) {
         (unsigned)adaptScalePct, (float)adaptSessionRef, (unsigned)adaptState);
       bleNotify(resp);
 
+      snprintf(resp, sizeof(resp),
+        "{\"adaptNw\":%d,\"nw\":[%u,%u,%u],\"adaptHw\":%d,\"actMa\":%.1f,\"actHv\":%.1f}",
+        adaptNerveWeight ? 1 : 0,
+        (unsigned)nerveWeightPct[0], (unsigned)nerveWeightPct[1], (unsigned)nerveWeightPct[2],
+        adaptHwMode ? 1 : 0, (float)activeCurrentMa, (float)activeHvVolts);
+      bleNotify(resp);
+
       if (systemFault) {
         char errCopy[96];
         getFaultReason(errCopy, sizeof(errCopy));
@@ -1196,7 +1288,8 @@ void handleBleCommand(char *cmd) {
       }
     } else if (!strcasecmp(tok, "HELP")) {
       bleNotify("CMD: MODE,FES|NEURO|TPNS1|TPNS2|TPNS3|TPNS_PHASE|TPNS_CR|TPNS_SR|TPNS_TAPS|TOGGLE; MUX; PAUSE; SUSPEND; RESUME; GET; PING");
-      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH,CH,20-180; FREQ,5-20; JITTER; RAMP; TRACK; PRC; ADAPT; ADAPT_SEC; ADAPT_MK; ADAPT_FB; CAL; GET_SUM; CURR; HV; OPENLEAD");
+      bleNotify("CMD: EMD,10-120; PHASE,0-359; INT,20-500; INT_CH; FREQ,5-20; JITTER; RAMP; TRACK; PRC; CAL; GET_SUM");
+      bleNotify("CMD: ADAPT; ADAPT_SEC; ADAPT_MK; ADAPT_NW; ADAPT_HW; ADAPT_FB; CURR; HV; OPENLEAD");
     } else {
       char resp[48];
       snprintf(resp, sizeof(resp), "{\"ok\":0,\"err\":\"unknown cmd\"}");
@@ -1567,20 +1660,22 @@ void initMcp4728() {
   Wire.beginTransmission(I2C_MCP4728_ADDR);
   mcp4728Present = (Wire.endTransmission() == 0);
   if (mcp4728Present) {
-    mcp4728WriteChannel(0, dacCodeAFromMa(targetCurrentMa));
-    mcp4728WriteChannel(1, dacCodeBFromHv(targetHvVolts));
+    activeCurrentMa = targetCurrentMa;
+    activeHvVolts = targetHvVolts;
+    mcp4728WriteChannel(0, dacCodeAFromMa(activeCurrentMa));
+    mcp4728WriteChannel(1, dacCodeBFromHv(activeHvVolts));
     Serial.printf("[DAC] MCP4728 detected at 0x60 (I=%.1f mA, HV=%.1f V)\n",
-                  (float)targetCurrentMa, (float)targetHvVolts);
+                  (float)activeCurrentMa, (float)activeHvVolts);
   } else {
     Serial.println("[DAC] No MCP4728 on I2C 0x60 (fixed hardware R9 / 80V rail active).");
   }
 }
 
 void syncMcp4728IfDirty() {
-  if (!mcp4728Present || !dacDirty) return;
+  if (!mcp4728Present || !dacDirty || pulsePairActive) return; // Never write DAC mid-pulse
   dacDirty = false; // Clear before I2C write so concurrent Core 0 updates aren't lost
-  float ma = targetCurrentMa;
-  float hv = targetHvVolts;
+  float ma = activeCurrentMa;
+  float hv = activeHvVolts;
   mcp4728WriteChannel(0, dacCodeAFromMa(ma));
   mcp4728WriteChannel(1, dacCodeBFromHv(hv));
 }
@@ -1636,17 +1731,29 @@ void pollAds1015(bool pulseAligned, int pulseUs) {
       senseIdleMv += 0.05f * ((float)mv - senseIdleMv);
     }
     // Keep contactOk=false latched while paused by open-lead until user resumes
-  } else if (openLeadGuardEnabled && pulseUs >= OPEN_LEAD_MIN_PULSE_US) {
+  } else if (pulseUs >= OPEN_LEAD_MIN_PULSE_US) {
     int delta = abs(mv - (int)lroundf(senseIdleMv));
-    if (delta < OPEN_LEAD_DELTA_MV) {
-      if (openLeadStreak < OPEN_LEAD_STREAK_LIMIT) openLeadStreak++;
-      if (openLeadStreak >= OPEN_LEAD_STREAK_LIMIT && contactOk) {
-        contactOk = false;
-        userPaused = true;
-        incPauseCount();
-        openLeadNotifyPending = true;
-        Serial.printf("[ADC] Open-lead detected (sense=%d mV, idle=%.0f mV). Soft Pause enabled.\n",
-                      mv, senseIdleMv);
+    senseLastDeltaMv = delta;
+    sensePulseSampleReady = true;
+    if (openLeadGuardEnabled) {
+      if (delta < OPEN_LEAD_DELTA_MV) {
+        if (openLeadStreak < OPEN_LEAD_STREAK_LIMIT) openLeadStreak++;
+        if (openLeadStreak >= OPEN_LEAD_STREAK_LIMIT && contactOk) {
+          contactOk = false;
+          userPaused = true;
+          incPauseCount();
+          openLeadNotifyPending = true;
+          // #18B: Snap HV headroom back to full target ceiling on open-lead fault
+          activeHvVolts = targetHvVolts;
+          hvHeadroomResetPending = true;
+          if (mcp4728Present) dacDirty = true;
+          adaptMetaNotifyPending = true;
+          Serial.printf("[ADC] Open-lead detected (sense=%d mV, idle=%.0f mV). Soft Pause enabled.\n",
+                        mv, senseIdleMv);
+        }
+      } else {
+        openLeadStreak = 0;
+        contactOk = true;
       }
     } else {
       openLeadStreak = 0;
@@ -2313,6 +2420,19 @@ void vControlTask(void *pvParameters) {
     static float    microPrcAccum = 0.0f;
     static uint16_t microPrcCnt = 0;
     static float    tapsLiveHz = 5.0f;
+    // #14 Per-nerve response weighting state (Core 1 exclusive)
+    static int8_t   nwLastBurstIdx = -1;
+    static float    nwWinSum = 0.0f;
+    static uint16_t nwWinCnt = 0;
+    static float    nwPostEma[3] = {0.0f, 0.0f, 0.0f};
+    static bool     nwEmaInit[3] = {false, false, false};
+    static uint8_t  nwObsCnt[3] = {0, 0, 0};
+    static uint8_t  nwLastPat = 0;
+    // #18B Dynamic HV headroom tracking state (Core 1 exclusive)
+    static float    senseDeltaPeakMv = 60.0f;
+    static float    senseDeltaEmaMv = 0.0f;
+    static uint16_t hvTrackSamples = 0;
+    float lastCleanPwr = 0.0f;
 
     bool microAllowed = (!suppressed && !calActive && !prcActive &&
                          adaptEnabled && adaptMultiKnob &&
@@ -2359,6 +2479,17 @@ void vControlTask(void *pvParameters) {
         adaptHabCooldown = 0;
         adaptFreqNudgeDir = 1;
         tapsLiveHz = constrain((float)calPeakHz, 3.5f, 6.25f);
+        nwLastBurstIdx = -1;
+        nwWinSum = 0.0f;
+        nwWinCnt = 0;
+        for (int i = 0; i < 3; i++) {
+          nwPostEma[i] = 0.0f;
+          nwEmaInit[i] = false;
+          nwObsCnt[i] = 0;
+          nerveWeightPct[i] = 100;
+        }
+        nwLastPat = patSnap;
+        hvHeadroomResetPending = true;
         if (microPrcStage != 0) {
           fesPhaseDeg = microPrcSavedDeg;
           microPrcStage = 0;
@@ -2367,6 +2498,18 @@ void vControlTask(void *pvParameters) {
       }
 
       if (adaptEnabled) {
+        if (adaptNerveWeight == 0 || !modeSnap || (patSnap != 2 && patSnap != 3 && patSnap != 5) || patSnap != nwLastPat) {
+          nwLastBurstIdx = -1;
+          nwWinSum = 0.0f;
+          nwWinCnt = 0;
+          for (int i = 0; i < 3; i++) {
+            nwPostEma[i] = 0.0f;
+            nwEmaInit[i] = false;
+            nwObsCnt[i] = 0;
+            nerveWeightPct[i] = 100;
+          }
+          nwLastPat = patSnap;
+        }
         if (adaptCalRefRefresh) {
           adaptCalRefRefresh = false;
           adaptSessionRef = constrain((float)calBaselinePower, 0.25f, 8.0f);
@@ -2408,11 +2551,13 @@ void vControlTask(void *pvParameters) {
           (neuroScheduleSample >= (NEURO_ON_SAMPLES + 25))
         );
 
+        // #15: Outlier cap (<= 4x ref) + narrowband spectral purity weighting
+        float curRefBase = fmaxf((float)adaptSessionRef, 0.25f);
+        lastCleanPwr = fminf(bandPwr, 4.0f * curRefBase) * (0.25f + 0.75f * spectralPurity);
+
         if (adaptSampleAllowed) {
-          // #15: Outlier cap (<= 4x ref) + narrowband spectral purity weighting
-          float curRef = fmaxf((float)adaptSessionRef, 0.25f);
-          float rawClamped = fminf(bandPwr, 4.0f * curRef);
-          float cleanPwr = rawClamped * (0.25f + 0.75f * spectralPurity);
+          float curRef = curRefBase;
+          float cleanPwr = lastCleanPwr;
 
           if (!adaptBaseDone) {
             // #16: Auto session-start baseline (blended 65% live / 35% saved cal_base)
@@ -2655,7 +2800,7 @@ void vControlTask(void *pvParameters) {
         } else {
           uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
           int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
-          int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
+          int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING, activeIdx);
           bool inPhaseWin = inPrimaryHalf ? (fabsf(diff) <= WINDOW_RAD) : (fabsf(diffAlt) <= WINDOW_RAD);
           rawTrigger = inPhaseWin && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
           activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING) : 0;
@@ -2700,7 +2845,7 @@ void vControlTask(void *pvParameters) {
         }
         uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
         int chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
-        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
+        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING, activeIdx);
         rawTrigger = !switchedThisTick && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
         activePulseWidth = rawTrigger ? constrain(scaledChMaxUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING) : 0;
       }
@@ -2749,11 +2894,66 @@ void vControlTask(void *pvParameters) {
           switchedThisTick = true;
         }
         uint16_t curSampleInOn = neuroScheduleSample;
+        // #14: Per-nerve post-burst OFF-window tremor power accumulation (TPNS 2/3/CR)
+        bool nwTrackActive = (!suppressed && !calActive && !muxManualOverride &&
+                              adaptEnabled && adaptNerveWeight &&
+                              (patSnap == 2 || patSnap == 3 || patSnap == 5));
+        if (nwTrackActive) {
+          if (inOnWindow && !crSilent && muxChannel >= 1 && muxChannel <= 3) {
+            if (curSampleInOn == 0 || nwLastBurstIdx != (int8_t)(muxChannel - 1)) {
+              nwLastBurstIdx = (int8_t)(muxChannel - 1);
+              nwWinSum = 0.0f;
+              nwWinCnt = 0;
+            }
+          } else if (!inOnWindow && curSampleInOn >= (NEURO_ON_SAMPLES + 25) &&
+                     !isMotionArtifact && nwLastBurstIdx >= 0 && nwLastBurstIdx < 3) {
+            nwWinSum += lastCleanPwr;
+            nwWinCnt++;
+          }
+        }
         uint16_t offSamples = (adaptEnabled && adaptMultiKnob)
           ? (uint16_t)(constrain((int)adaptOffSec, 2, 6) * 100)
           : NEURO_OFF_SAMPLES;
         neuroScheduleSample++;
         if (neuroScheduleSample >= NEURO_ON_SAMPLES + offSamples) {
+          if (nwTrackActive && nwLastBurstIdx >= 0 && nwLastBurstIdx < 3 && nwWinCnt >= 50) {
+            float winAvg = nwWinSum / (float)nwWinCnt;
+            uint8_t idx = (uint8_t)nwLastBurstIdx;
+            nwPostEma[idx] = nwEmaInit[idx] ? (0.80f * nwPostEma[idx] + 0.20f * winAvg) : winAvg;
+            nwEmaInit[idx] = true;
+            if (nwObsCnt[idx] < 255) nwObsCnt[idx]++;
+            nwLastBurstIdx = -1;
+            nwWinSum = 0.0f;
+            nwWinCnt = 0;
+            int numCh = (patSnap == 2) ? 2 : 3;
+            bool allReady = true;
+            float sumPost = 0.0f;
+            for (int i = 0; i < numCh; i++) {
+              if (nwObsCnt[i] < 3) allReady = false;
+              sumPost += nwPostEma[i];
+            }
+            if (allReady) {
+              float meanPost = fmaxf(sumPost / (float)numCh, 0.05f);
+              bool changed = false;
+              for (int i = 0; i < numCh; i++) {
+                float adv = (meanPost - nwPostEma[i]) / meanPost;
+                int tgt = constrain(100 + (int)lroundf(adv * 45.0f), 70, 115);
+                int curW = (int)nerveWeightPct[i];
+                int step = constrain(tgt - curW, -3, 3);
+                if (step != 0) {
+                  nerveWeightPct[i] = (uint8_t)constrain(curW + step, 70, 115);
+                  changed = true;
+                }
+              }
+              if (numCh == 2) nerveWeightPct[2] = 100;
+              if (changed) {
+                adaptMetaNotifyPending = true;
+                Serial.printf("[ADAPT-NW] Weights MED=%u%% RAD=%u%% ULN=%u%% (post %.2f/%.2f/%.2f)\n",
+                              (unsigned)nerveWeightPct[0], (unsigned)nerveWeightPct[1], (unsigned)nerveWeightPct[2],
+                              nwPostEma[0], nwPostEma[1], nwPostEma[2]);
+              }
+            }
+          }
           neuroScheduleSample = 0;
           tpnsStep = (uint8_t)((tpnsStep + 1) % 6);
           if (patSnap == 5) {
@@ -2763,13 +2963,14 @@ void vControlTask(void *pvParameters) {
         }
         // Single-channel NEURO (patSnap == 0) uses max_pulse_us directly; TPNS/CR uses per-nerve ceiling (all capped at 180 us)
         int chMaxUs;
+        uint8_t chIdxForAdapt = 0;
         if (patSnap == 0) {
           chMaxUs = constrain((int)max_pulse_us, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
         } else {
-          uint8_t activeIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
-          chMaxUs = constrain((int)nerveMaxPulseUs[activeIdx], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
+          chIdxForAdapt = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
+          chMaxUs = constrain((int)nerveMaxPulseUs[chIdxForAdapt], MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
         }
-        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING);
+        int scaledChMaxUs = applyAdaptScale(chMaxUs, NEURO_MAX_PULSE_CEILING, chIdxForAdapt);
         rawTrigger = !switchedThisTick && !crSilent && inOnWindow && !muxSwitchingGuard && (muxChannel != 0) && (scaledChMaxUs >= MIN_PULSE_US);
         int rampedUs = (inOnWindow && !crSilent) ? applyBurstRamp(scaledChMaxUs, curSampleInOn) : MIN_PULSE_US;
         activePulseWidth = constrain(rampedUs, MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
@@ -2791,6 +2992,59 @@ void vControlTask(void *pvParameters) {
       if (rawTrigger) {
         float constrainedMag = constrain(tremorAmp, TREMOR_THRESHOLD, MAX_TREMOR_ACCEL);
         activePulseWidth = map(constrainedMag * 1000, TREMOR_THRESHOLD * 1000, MAX_TREMOR_ACCEL * 1000, MIN_PULSE_US, scaledChMaxUs);
+      }
+    }
+
+    // #18A: Current-first scaling on MCP4728 DAC A (0.5 .. targetCurrentMa mA)
+    if (mcp4728Present) {
+      float desiredCurrMa = (float)targetCurrentMa;
+      if (adaptEnabled && adaptHwMode) {
+        uint8_t chIdx = (muxChannel >= 1 && muxChannel <= 3) ? (muxChannel - 1) : 0;
+        int effPct = effectiveAdaptPct(chIdx);
+        float rawMa = constrain((float)targetCurrentMa * ((float)effPct / 100.0f), CURR_MIN_MA, (float)targetCurrentMa);
+        desiredCurrMa = constrain(roundf(rawMa * 10.0f) * 0.1f, CURR_MIN_MA, (float)targetCurrentMa);
+      }
+      if (fabsf(desiredCurrMa - (float)activeCurrentMa) >= 0.09f) {
+        if (fabsf(desiredCurrMa - (float)activeCurrentMa) >= 0.29f) hvHeadroomResetPending = true;
+        activeCurrentMa = desiredCurrMa;
+        dacDirty = true;
+        adaptMetaNotifyPending = true;
+      }
+    }
+
+    // #18B: Dynamic HV headroom tracking (MCP4728 DAC B + ADS1015 SENSE_TAP margin)
+    if (!adaptEnabled || !adaptHwMode || !mcp4728Present || !ads1015Present || !contactOk || hvHeadroomResetPending) {
+      hvHeadroomResetPending = false;
+      hvTrackSamples = 0;
+      senseDeltaPeakMv = 60.0f;
+      senseDeltaEmaMv = 0.0f;
+      if (mcp4728Present && (!adaptEnabled || !adaptHwMode || !contactOk) &&
+          fabsf((float)activeHvVolts - (float)targetHvVolts) >= 0.4f) {
+        activeHvVolts = targetHvVolts;
+        dacDirty = true;
+        adaptMetaNotifyPending = true;
+      }
+    } else if (sensePulseSampleReady) {
+      sensePulseSampleReady = false;
+      float dMv = (float)senseLastDeltaMv;
+      senseDeltaPeakMv = fmaxf(senseDeltaPeakMv * 0.998f, fmaxf(dMv, 60.0f));
+      senseDeltaEmaMv = (hvTrackSamples == 0) ? dMv : (0.85f * senseDeltaEmaMv + 0.15f * dMv);
+      if (dMv < (float)(2 * OPEN_LEAD_DELTA_MV) && activeHvVolts < targetHvVolts) {
+        activeHvVolts = fminf((float)targetHvVolts, (float)activeHvVolts + 2.0f);
+        dacDirty = true;
+        adaptMetaNotifyPending = true;
+        hvTrackSamples = 0;
+      } else if (++hvTrackSamples >= 15) {
+        hvTrackSamples = 0;
+        if (senseDeltaEmaMv >= 0.92f * senseDeltaPeakMv && senseDeltaEmaMv >= 60.0f && activeHvVolts > HV_TRIM_MIN_V) {
+          activeHvVolts = fmaxf(HV_TRIM_MIN_V, (float)activeHvVolts - 1.0f);
+          dacDirty = true;
+          adaptMetaNotifyPending = true;
+        } else if (senseDeltaEmaMv < 0.85f * senseDeltaPeakMv && activeHvVolts < targetHvVolts) {
+          activeHvVolts = fminf((float)targetHvVolts, (float)activeHvVolts + 2.0f);
+          dacDirty = true;
+          adaptMetaNotifyPending = true;
+        }
       }
     }
 
@@ -2940,6 +3194,8 @@ struct NvsSnapshot {
   uint8_t adapt;
   uint16_t adapt_s;
   uint8_t adapt_mk;
+  uint8_t adapt_nw;
+  uint8_t adapt_hw;
   int np0;
   int np1;
   int np2;
@@ -2964,6 +3220,8 @@ static void snapshotCurrentNvs(struct NvsSnapshot &dst) {
   dst.adapt      = adaptEnabled;
   dst.adapt_s    = adaptIntervalSec;
   dst.adapt_mk   = adaptMultiKnob;
+  dst.adapt_nw   = adaptNerveWeight;
+  dst.adapt_hw   = adaptHwMode;
   dst.np0        = nerveMaxPulseUs[0];
   dst.np1        = nerveMaxPulseUs[1];
   dst.np2        = nerveMaxPulseUs[2];
@@ -3101,6 +3359,7 @@ void vTelemetryTask(void *pvParameters) {
         (cur.jitter     != savedNvs.jitter)     || (cur.ramp       != savedNvs.ramp)       ||
         (cur.track      != savedNvs.track)      || (cur.adapt      != savedNvs.adapt)      ||
         (cur.adapt_s    != savedNvs.adapt_s)    || (cur.adapt_mk   != savedNvs.adapt_mk)   ||
+        (cur.adapt_nw   != savedNvs.adapt_nw)   || (cur.adapt_hw   != savedNvs.adapt_hw)   ||
         (cur.np0        != savedNvs.np0)        ||
         (cur.np1        != savedNvs.np1)        || (cur.np2        != savedNvs.np2)        ||
         (cur.fes_phase  != savedNvs.fes_phase)  || (cur.tpns_pat   != savedNvs.tpns_pat)   ||
@@ -3145,6 +3404,8 @@ void vTelemetryTask(void *pvParameters) {
             if (cur.adapt      != savedNvs.adapt)      { prefs.putUInt("adapt", cur.adapt); writtenKeys++; }
             if (cur.adapt_s    != savedNvs.adapt_s)    { prefs.putUInt("adapt_s", cur.adapt_s); writtenKeys++; }
             if (cur.adapt_mk   != savedNvs.adapt_mk)   { prefs.putUInt("adapt_mk", cur.adapt_mk); writtenKeys++; }
+            if (cur.adapt_nw   != savedNvs.adapt_nw)   { prefs.putUInt("adapt_nw", cur.adapt_nw); writtenKeys++; }
+            if (cur.adapt_hw   != savedNvs.adapt_hw)   { prefs.putUInt("adapt_hw", cur.adapt_hw); writtenKeys++; }
             if (cur.np0        != savedNvs.np0)        { prefs.putInt("np0", cur.np0); writtenKeys++; }
             if (cur.np1        != savedNvs.np1)        { prefs.putInt("np1", cur.np1); writtenKeys++; }
             if (cur.np2        != savedNvs.np2)        { prefs.putInt("np2", cur.np2); writtenKeys++; }
@@ -3247,6 +3508,18 @@ void vTelemetryTask(void *pvParameters) {
                  "{\"event\":\"OPEN_LEAD\",\"state\":\"PAUSED\",\"senseMv\":%d}",
                  (int)senseTapMv);
         bleNotify(olJson);
+      }
+      static unsigned long lastAdaptMetaMs = 0;
+      if (adaptMetaNotifyPending && (now - lastAdaptMetaMs >= 3000)) {
+        adaptMetaNotifyPending = false;
+        lastAdaptMetaMs = now;
+        char metaJson[112];
+        snprintf(metaJson, sizeof(metaJson),
+                 "{\"adaptNw\":%d,\"nw\":[%u,%u,%u],\"adaptHw\":%d,\"actMa\":%.1f,\"actHv\":%.1f}",
+                 adaptNerveWeight ? 1 : 0,
+                 (unsigned)nerveWeightPct[0], (unsigned)nerveWeightPct[1], (unsigned)nerveWeightPct[2],
+                 adaptHwMode ? 1 : 0, (float)activeCurrentMa, (float)activeHvVolts);
+        bleNotify(metaJson);
       }
     }
 
@@ -3511,6 +3784,8 @@ void setup() {
   adaptEnabled = prefs.getUInt("adapt", 0) ? 1 : 0;
   adaptIntervalSec = (uint16_t)constrain((int)prefs.getUInt("adapt_s", 60), 15, 600);
   adaptMultiKnob = prefs.getUInt("adapt_mk", 0) ? 1 : 0;
+  adaptNerveWeight = prefs.getUInt("adapt_nw", 0) ? 1 : 0;
+  adaptHwMode = prefs.getUInt("adapt_hw", 0) ? 1 : 0;
   int nerveDef = min((int)max_pulse_us, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[0] = constrain(prefs.getInt("np0", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
   nerveMaxPulseUs[1] = constrain(prefs.getInt("np1", nerveDef), MIN_PULSE_US, NEURO_MAX_PULSE_CEILING);
@@ -3521,6 +3796,8 @@ void setup() {
   calBaselinePower = constrain(prefs.getFloat("cal_base", 0.8f), 0.25f, 10.0f);
   targetCurrentMa = constrain(prefs.getFloat("curr_ma", 8.0f), CURR_MIN_MA, CURR_MAX_MA);
   targetHvVolts = constrain(prefs.getFloat("tgt_hv", 80.0f), HV_TRIM_MIN_V, HV_TRIM_MAX_V);
+  activeCurrentMa = targetCurrentMa;
+  activeHvVolts = targetHvVolts;
   openLeadGuardEnabled = prefs.getUInt("open_grd", 1) ? true : false;
   snapshotCurrentNvs(savedNvs);
   Serial.printf("[NVS] Loaded: emd=%.0f ms, phase=%u deg, int=%d us (MED=%d RAD=%d ULN=%d), mode=%s (pat=%u), neuroHz=%d, jitter=%d, adapt=%d, curr=%.1fmA, tgtHv=%.1fV, openGrd=%d\n",

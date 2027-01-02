@@ -1,4 +1,4 @@
-# Revision History & Safety Audit Summary (V4 → V8.6.2-TPNS)
+# Revision History & Safety Audit Summary (V4 → V8.6.3-TPNS)
 
 Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread (`1e182ffd35b6e558`).
 
@@ -83,6 +83,10 @@ Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread
   - Added **`ADAPT_FB,STRONG|WEAK`** (`±10%`, `adaptRef × 1.15 / × 0.85`, resets `adaptOffSec = 2` on `WEAK`) and appended `adaptSec`/`adaptMk`/`adaptOff` to `GET` JSON Line 1 (under macOS `175 B` MTU).
   - Updated **Rev E HV Bottom BOM `L2`** to **`C55381767`** (`jieerrui PNR5040-330-M`, `33 µH`, `1.35 A`, `5040`) and added **Rev E 3D TPU case** exports.
   - Updated companion apps with `Multi-Knob`, `Off Xs`, `Decay` (`15/30/60/120 s`), `Too Strong (−10%)` / `No Effect (+10%)`, dashed teal **`Adapt %`** live-graph overlay (Web & Phone), and **Page 3: Electrode Placement Guide** (all 3 apps).
+- **V8.6.3-TPNS (Per-Nerve Weighting & Rev E Hardware-Level Adaptation — `#14` & `#18`):**
+  - Added optional **`ADAPT_NW,0|1|TOGGLE`** (NVS `"adapt_nw"`, default `OFF`): tracks post-burst `OFF`-window tremor power per nerve (`MED`/`RAD`/`ULN`) in `TPNS 2-Ch / 3-Ch / CR 3-Ch` and gently biases weights (`70–115%`, slew `≤ 3%/cycle`, clamped `≤ 100%` comfort ceiling).
+  - Added optional **`ADAPT_HW,0|1|TOGGLE`** (NVS `"adapt_hw"`, requires `MCP4728`): **current-first scaling** on DAC A (`0.5–targetCurrentMa`, holding PW constant) and **dynamic HV headroom tracking** on DAC B + `ADS1015` `SENSE_TAP` (`74–targetHvVolts V`, instant snap back on open-lead/disable, DAC writes gated outside `pulsePairActive`).
+  - Added 5th MTU-safe `GET` JSON line (`adaptNw`, `nw`, `adaptHw`, `actMa`, `actHv`) + throttled (`≥ 3 s`) live push, plus Web (with Demo Mode), Android Phone, and Wear OS controls & guide updates.
 
 ## Companion Apps (2026-12-29 → 2027-01-02 Parity Pass)
 - **Web Bluetooth App (`apps/web_tremor/`):** Zero-install single-page HTML/JS app for Windows & macOS (Chrome, Edge, Brave) hosted on GitHub Pages with full Android parity, `180 B`-chunk SHA-256 BLE OTA, live TX/RX console, and offline Demo Mode (with fixed `00:00` session timeout auto-pause).

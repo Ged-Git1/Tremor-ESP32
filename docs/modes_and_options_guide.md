@@ -1,4 +1,4 @@
-# Tremor ESP32 (`V8.6.2-TPNS`) — Modes & Options Guide
+# Tremor ESP32 (`V8.6.3-TPNS`) — Modes & Options Guide
 
 A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tracking model, tuning control, Rev D/E hardware driver, and safety feature works — along with the **engineering/physiological reasoning**, **possible benefits**, and **trade-offs**. For illustrated pad layouts and wearable wristband construction rules, see [`electrode_placement_guide.md`](electrode_placement_guide.md).
 
@@ -116,6 +116,7 @@ A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tra
   - **`ΔPwr` response guard:** After each settled step-up, evaluates the next `500` clean samples: **holds** the sweet spot if tremor drops `≤ −15%` (`HOLD`), or **backs off `−10%`** with cooldown if tremor worsens `≥ +15%` (`BACKOFF`).
   - **Safety & observability:** Always **floored at `20 µs` (`MIN_PULSE_US`, `20%` minimum)**, **auto-resets to `100%`** on mode/pattern switch, `RESUME`, `ADAPT` toggle, or manual `INT`/`INT_CH`/physical button change, and reports `adaptPct`, `adaptRef`, and `adaptSt` (`0=INIT, 1=ATTACK, 2=DECAY, 3=HOLD, 4=BACKOFF, 5=STEADY`) live at 20 Hz (30-field CSV + `GET` JSON).
   - **Optional Multi-Knob (`ADAPT_MK`, `V8.6.2-TPNS`):** Coordinates 4 additional levers when toggled ON: (1) extends rhythmic `OFF` rest **`2 → 4 → 6 s`** at `≤ 60%` before lowering pulse width further (snaps to `2 s` on flare); (2) counters habituation by auto-enabling **`Jitter`** or nudging **`FREQ ±1 Hz`** (`8–14 Hz`); (3) runs subtle **`±15°` micro-PRC** probes every `30 s` in `FES`/`Phase Alt`; (4) slowly tracks **`TAPS Alt`** rate (`3.5–6.25 Hz`) from live locked tremor frequency. Companion apps also expose **`ADAPT_SEC` (`15/30/60/120 s`)** decay chips and **`Too Strong (−10%)` / `No Effect (+10%)`** feedback (`ADAPT_FB`).
+  - **Optional Per-Nerve Weighting (`ADAPT_NW`, `V8.6.3-TPNS`):** In **`TPNS 2-Ch / 3-Ch / CR 3-Ch`**, tracks post-burst `OFF`-window tremor power separately for `MED`, `RAD`, and `ULN` (`≥ 3` cycles/nerve) and gently biases per-nerve weights (`70–115%`, slew `≤ 3%/cycle`, strictly clamped `≤ 100%` of each nerve's ceiling) toward the strongest-responding nerve(s).
 - **Reasoning & Possible Benefits:** Reacts in seconds to sudden tremor flares, ignores hand bumps and twitch artifacts, avoids pushing past an uncomfortable rebound point, and preserves comfortable micro-steps — all locally on Core 1.
 
 ### Tremor Tracker Models (`TRACK,SPLL|GYRO|BMFLC`, NVS `"track"`)
@@ -147,6 +148,7 @@ A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tra
 | **Peak Current Limit (`CURR`)** | `MCP4728` DAC A (`0x60`) | `0.5–10.0 mA` | Replaces fixed `R9` current limit with software-programmable constant current. Enables true gentle sub-motor currents for **`SR Noise`**, **`TAPS Alt`**, and sensitive wrists without changing resistors. |
 | **Dynamic HV Rail Trim (`HV`)** | `MCP4728` DAC B (`0x60`) | `74–80 V` | Adjusts MAX1771 boost headroom electronically via `R34` (`150 kΩ`), lowering quiescent power draw and compliance voltage when skin impedance is low. |
 | **Open-Lead Contact Guard (`OPENLEAD`)** | `ADS1015` ADC (`0x48`) | Auto-pause toggle | Pulse-aligned `SENSE_TAP` monitoring detects poor pad contact or detached leads (`8` consecutive misses at `≥ 80 µs`) and triggers **Soft Pause**, preventing sudden shocks if a loose pad is re-pressed against skin. |
+| **HW Adapt: Current-First & HV Headroom (`ADAPT_HW`, `V8.6.3-TPNS`)** | `MCP4728` + `ADS1015` | `0.5 mA–target`, `74 V–target` | When `Adapt` is ON, holds pulse width fixed while scaling peak current (`DAC A`, `0.1 mA` steps) for cleaner strength–duration fiber selectivity, and trims the boost rail (`DAC B`) down toward `74 V` whenever `SENSE_TAP` shows ample compliance margin (bouncing `+2 V` on dip or snapping back to ceiling on open-lead). |
 
 ---
 

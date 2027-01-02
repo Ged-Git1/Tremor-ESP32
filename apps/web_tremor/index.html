@@ -1026,6 +1026,11 @@
             </div>
           </div>
 
+          <div id="dacHwAdaptRow" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:2px;">
+            <button id="adaptHwBtn" class="btn-outline btn-sm" disabled>HW Adapt (I/HV): OFF</button>
+            <span id="revEAdaptLive" class="card-meta cyan hidden" style="font-size:11px;">Live: 8.0 mA · 80 V</span>
+          </div>
+
           <div id="adcRow" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:2px;">
             <span class="contact-badge" id="contactBadge">
               <span class="dot" id="contactDot" style="width:9px; height:9px; background:var(--active);"></span>
@@ -1103,6 +1108,14 @@
           <div id="adaptControlsRow" class="stack-sm hidden" style="gap:6px;">
             <div class="btn-row-tight">
               <button id="adaptMkBtn" class="btn-outline btn-sm" disabled>Multi-Knob: OFF</button>
+              <button id="adaptNwBtn" class="btn-outline btn-sm" disabled>Nerve Wt: OFF</button>
+            </div>
+            <div id="adaptNwStrip" class="adapt-live-bar hidden" style="justify-content:flex-start; gap:8px; font-size:11px;">
+              <span style="color:#FDE68A;">MED <strong id="nwMedVal">100%</strong></span>
+              <span style="color:#FBCFE8;">RAD <strong id="nwRadVal">100%</strong></span>
+              <span id="nwUlnWrap" style="color:#BBF7D0;">ULN <strong id="nwUlnVal">100%</strong></span>
+            </div>
+            <div class="btn-row-tight">
               <button id="adaptFbStrongBtn" class="btn-outline btn-sm" disabled>Too Strong (−10%)</button>
               <button id="adaptFbWeakBtn" class="btn-outline btn-sm" disabled>No Effect (+10%)</button>
             </div>
@@ -1361,7 +1374,7 @@
                 <span class="guide-name">Adapt (Response-Aware ADAPT v2.0)</span>
                 <span class="guide-badge">20–100% (≥ 20 µs)</span>
               </div>
-              <p class="guide-desc">Dual-timescale closed-loop controller (<strong>V8.6.1+</strong>): fast <strong>+5%/+10%</strong> attack on tremor flares, slow <strong>−5%/−10%</strong> decay when calm, quiet <strong>OFF-window</strong> sampling with broadband artifact rejection &amp; narrowband purity weighting, auto-blended session baseline, and a <strong>ΔPwr</strong> guard (<strong>HOLD</strong> on drop ≤ −15%, <strong>BACKOFF</strong> on rebound ≥ +15%). In <strong>V8.6.2+</strong>, adds optional <strong>Multi-Knob</strong> (<code>ADAPT_MK</code>: extends rhythmic <code>OFF</code> rest <code>2 → 4 → 6 s</code> at ≤ 60%, auto-enables <strong>Jitter</strong> or nudges <strong>FREQ ±1 Hz</strong> on habituation, runs <strong>±15°</strong> micro-PRC dither in FES/Phase Alt, and tracks live <strong>TAPS Alt</strong> rate), <strong>Decay</strong> chips (<code>15/30/60/120 s</code>), live <strong>Off Xs</strong> pill, and <strong>Too Strong (−10%) / No Effect (+10%)</strong> feedback (<code>ADAPT_FB</code>). Floored at <strong>20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual intensity change.</p>
+              <p class="guide-desc">Dual-timescale closed-loop controller (<strong>V8.6.1+</strong>): fast <strong>+5%/+10%</strong> attack on tremor flares, slow <strong>−5%/−10%</strong> decay when calm, quiet <strong>OFF-window</strong> sampling with broadband artifact rejection &amp; narrowband purity weighting, auto-blended session baseline, and a <strong>ΔPwr</strong> guard (<strong>HOLD</strong> on drop ≤ −15%, <strong>BACKOFF</strong> on rebound ≥ +15%). In <strong>V8.6.2+</strong>, adds optional <strong>Multi-Knob</strong> (<code>ADAPT_MK</code>: extends rhythmic <code>OFF</code> rest <code>2 → 4 → 6 s</code> at ≤ 60%, auto-enables <strong>Jitter</strong> or nudges <strong>FREQ ±1 Hz</strong> on habituation, runs <strong>±15°</strong> micro-PRC dither in FES/Phase Alt, and tracks live <strong>TAPS Alt</strong> rate), <strong>Decay</strong> chips (<code>15/30/60/120 s</code>), live <strong>Off Xs</strong> pill, and <strong>Too Strong (−10%) / No Effect (+10%)</strong> feedback (<code>ADAPT_FB</code>). In <strong>V8.6.3+</strong>, adds <strong>Nerve Weight</strong> (<code>ADAPT_NW</code>: per-nerve post-burst weighting across <code>MED/RAD/ULN</code>, clamped ≤ 100%) and <strong>HW Adapt (I/HV)</strong> (<code>ADAPT_HW</code>: <code>MCP4728</code> current-first scaling + <code>ADS1015</code> dynamic <code>74–80 V</code> HV headroom). Floored at <strong>20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual intensity change.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1624,7 +1637,7 @@
                   <span class="guide-name">Adapt (20–100%, ≥ 20 µs Floor)</span>
                   <span class="guide-badge">Closed-loop</span>
                 </div>
-                <p class="guide-desc"><strong>ADAPT v2.0 + Multi-Knob:</strong> Fast attack on flares with slow quiet decay (<code>15/30/60/120 s</code>), quiet <strong>OFF-window</strong> &amp; artifact-filtered sensing, and a <strong>ΔPwr</strong> rebound guard. Enabling <strong>Multi-Knob</strong> adds rhythmic rest extension (<code>2→4→6 s</code>), anti-habituation <strong>Jitter/FREQ ±1 Hz</strong>, <strong>±15°</strong> micro-PRC, and live <strong>TAPS Alt</strong> rate tracking. <strong>Too Strong / No Effect</strong> lets you nudge target comfort <strong>±10%</strong> immediately. Always floored at <strong>≥ 20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual change.</p>
+                <p class="guide-desc"><strong>ADAPT v2.0 + Multi-Knob + Nerve Weight + HW Adapt:</strong> Fast attack on flares with slow quiet decay (<code>15/30/60/120 s</code>), quiet <strong>OFF-window</strong> &amp; artifact-filtered sensing, and a <strong>ΔPwr</strong> rebound guard. <strong>Multi-Knob</strong> adds rest extension (<code>2→4→6 s</code>), anti-habituation <strong>Jitter/FREQ ±1 Hz</strong>, <strong>±15°</strong> micro-PRC, and live <strong>TAPS Alt</strong> rate. <strong>Nerve Weight</strong> biases TPNS drive toward the strongest-responding nerve (clamped ≤ 100%). On Rev E, <strong>HW Adapt</strong> scales <code>MCP4728</code> peak current first while trimming <code>74–80 V</code> HV headroom. <strong>Too Strong / No Effect</strong> nudges comfort <strong>±10%</strong> live. Floored at <strong>≥ 20 µs</strong>.</p>
               </div>
               <div class="guide-item">
                 <div class="guide-head">
@@ -1937,6 +1950,11 @@
     adaptIntervalSec: 60,
     adaptMultiKnob: false,
     adaptOffSec: 2,
+    adaptNerveWeight: false,
+    nerveWeights: [100, 100, 100],
+    adaptHwMode: false,
+    activeCurrentMa: 8.0,
+    activeHvVolts: 80,
     nerveUs: { MED: 100, RAD: 100, ULN: 100 },
     latest: defaultSample(),
     samples: [],
@@ -2454,6 +2472,13 @@
         if (obj.adaptSec !== undefined) state.adaptIntervalSec = Number(obj.adaptSec);
         if (obj.adaptMk !== undefined) state.adaptMultiKnob = Number(obj.adaptMk) === 1;
         if (obj.adaptOff !== undefined) state.adaptOffSec = Number(obj.adaptOff);
+        if (obj.adaptNw !== undefined) state.adaptNerveWeight = Number(obj.adaptNw) === 1;
+        if (Array.isArray(obj.nw) && obj.nw.length >= 3) {
+          state.nerveWeights = [Number(obj.nw[0]) || 100, Number(obj.nw[1]) || 100, Number(obj.nw[2]) || 100];
+        }
+        if (obj.adaptHw !== undefined) state.adaptHwMode = Number(obj.adaptHw) === 1;
+        if (obj.actMa !== undefined) state.activeCurrentMa = Number(obj.actMa);
+        if (obj.actHv !== undefined) state.activeHvVolts = Number(obj.actHv);
         if (obj.dac !== undefined) state.latest.dacPresent = Number(obj.dac) === 1;
         if (obj.adc !== undefined) state.latest.adcPresent = Number(obj.adc) === 1;
         if (obj.phaseDeg !== undefined) state.fesPhaseDeg = Number(obj.phaseDeg);
@@ -2712,9 +2737,9 @@
     if (state.conn === 'CONNECTED') disconnectBle();
     state.demoMode = true;
     state.conn = 'CONNECTED';
-    state.deviceName = 'Tremor-S3-V8.6.2-TPNS-DEMO';
+    state.deviceName = 'Tremor-S3-V8.6.3-TPNS-DEMO';
     state.deviceId = 'DEMO';
-    state.fw = 'V8.6.2-TPNS';
+    state.fw = 'V8.6.3-TPNS';
     state.lastError = '';
     state.otaSupported = true;
     state.samples = [];
@@ -2723,6 +2748,7 @@
       neuromod: false, paused: false, suspended: false, jitter: true, ramp: false,
       track: 'SPLL', calHz: 5.75, adapt: true, adaptPct: 100, adaptSt: 0, adaptRef: 0.85,
       adaptSec: 60, adaptMk: false, adaptOff: 2,
+      adaptNw: false, nw: [100, 100, 100], adaptHw: false, actMa: 8.0, actHv: 78.0,
       crOrder: [1, 2, 3], crCycle: 0, crLastCh: 0, crSlotIdx: -1,
       tapsTick: 0, tapsSide: 0,
       remSec: 900, currMa: 8.0, targetHv: 78, openLeadGuard: true, contactOk: true,
@@ -2734,6 +2760,11 @@
     state.adaptIntervalSec = 60;
     state.adaptMultiKnob = false;
     state.adaptOffSec = 2;
+    state.adaptNerveWeight = false;
+    state.nerveWeights = [100, 100, 100];
+    state.adaptHwMode = false;
+    state.activeCurrentMa = 8.0;
+    state.activeHvVolts = 78.0;
     state.fesPhaseDeg = 270;
     state.tpnsPattern = 0;
     state.lastTpnsPattern = 2;
@@ -2849,9 +2880,30 @@
         else if (phase === 3) { ds.adaptSt = 1; ds.adaptPct = 85; ds.adaptOff = 2; }
         else { ds.adaptSt = 3; ds.adaptPct = 85; ds.adaptOff = 2; }
         state.adaptOffSec = ds.adaptOff;
+        if (ds.adaptNw && ds.neuromod && [2, 3, 5].includes(ds.tpnsPat)) {
+          ds.nw = ds.tpnsPat === 2 ? [112, 86, 100] : [112, 97, 82];
+        } else {
+          ds.nw = [100, 100, 100];
+        }
+        state.nerveWeights = ds.nw.slice();
+        if (ds.adaptHw) {
+          ds.actMa = Math.max(0.5, Number((ds.currMa * ds.adaptPct / 100).toFixed(1)));
+          ds.actHv = Math.max(74, Math.min(ds.targetHv, ds.targetHv - (phase >= 1 ? 2 : 0)));
+        } else {
+          ds.actMa = ds.currMa;
+          ds.actHv = ds.targetHv;
+        }
+        state.activeCurrentMa = ds.actMa;
+        state.activeHvVolts = ds.actHv;
       } else if (!ds.adapt) {
         ds.adaptSt = 0;
         ds.adaptPct = 100;
+        ds.nw = [100, 100, 100];
+        ds.actMa = ds.currMa;
+        ds.actHv = ds.targetHv;
+        state.nerveWeights = [100, 100, 100];
+        state.activeCurrentMa = ds.currMa;
+        state.activeHvVolts = ds.targetHv;
       }
       ds.pwrSum += pwr; ds.pwrN++;
       if (pwr > ds.pwrPeak) ds.pwrPeak = pwr;
@@ -2994,6 +3046,12 @@
     if (cmd === 'ADAPT_MK,TOGGLE') { ds.adaptMk = !ds.adaptMk; if (!ds.adaptMk) ds.adaptOff = 2; handleIncomingLine(`{"ok":1,"adaptMk":${ds.adaptMk ? 1 : 0},"adaptOff":${ds.adaptOff}}`); return; }
     if (cmd === 'ADAPT_MK,1' || cmd === 'ADAPT_MK,ON') { ds.adaptMk = true; handleIncomingLine(`{"ok":1,"adaptMk":1,"adaptOff":${ds.adaptOff}}`); return; }
     if (cmd === 'ADAPT_MK,0' || cmd === 'ADAPT_MK,OFF') { ds.adaptMk = false; ds.adaptOff = 2; handleIncomingLine('{"ok":1,"adaptMk":0,"adaptOff":2}'); return; }
+    if (cmd === 'ADAPT_NW,TOGGLE') { ds.adaptNw = !ds.adaptNw; ds.nw = [100, 100, 100]; handleIncomingLine(`{"ok":1,"adaptNw":${ds.adaptNw ? 1 : 0},"nw":[100,100,100]}`); return; }
+    if (cmd === 'ADAPT_NW,1' || cmd === 'ADAPT_NW,ON') { ds.adaptNw = true; ds.nw = [100, 100, 100]; handleIncomingLine('{"ok":1,"adaptNw":1,"nw":[100,100,100]}'); return; }
+    if (cmd === 'ADAPT_NW,0' || cmd === 'ADAPT_NW,OFF') { ds.adaptNw = false; ds.nw = [100, 100, 100]; handleIncomingLine('{"ok":1,"adaptNw":0,"nw":[100,100,100]}'); return; }
+    if (cmd === 'ADAPT_HW,TOGGLE') { ds.adaptHw = !ds.adaptHw; ds.actMa = ds.currMa; ds.actHv = ds.targetHv; handleIncomingLine(`{"ok":1,"adaptHw":${ds.adaptHw ? 1 : 0},"actMa":${ds.actMa.toFixed(1)},"actHv":${ds.actHv.toFixed(1)}}`); return; }
+    if (cmd === 'ADAPT_HW,1' || cmd === 'ADAPT_HW,ON') { ds.adaptHw = true; ds.actMa = ds.currMa; ds.actHv = ds.targetHv; handleIncomingLine(`{"ok":1,"adaptHw":1,"actMa":${ds.actMa.toFixed(1)},"actHv":${ds.actHv.toFixed(1)}}`); return; }
+    if (cmd === 'ADAPT_HW,0' || cmd === 'ADAPT_HW,OFF') { ds.adaptHw = false; ds.actMa = ds.currMa; ds.actHv = ds.targetHv; handleIncomingLine(`{"ok":1,"adaptHw":0,"actMa":${ds.actMa.toFixed(1)},"actHv":${ds.actHv.toFixed(1)}}`); return; }
     if (cmd === 'ADAPT_FB,STRONG' && ds.adapt) { ds.adaptPct = Math.max(20, ds.adaptPct - 10); ds.adaptRef = Math.min(8, ds.adaptRef * 1.15); ds.adaptSt = 4; handleIncomingLine(`{"ok":1,"adaptFb":"STRONG","adaptPct":${ds.adaptPct},"adaptRef":${ds.adaptRef.toFixed(2)},"adaptSt":4,"adaptOff":${ds.adaptOff}}`); return; }
     if (cmd === 'ADAPT_FB,WEAK' && ds.adapt) { ds.adaptPct = Math.min(100, ds.adaptPct + 10); ds.adaptRef = Math.max(0.25, ds.adaptRef * 0.85); ds.adaptOff = 2; ds.adaptSt = 1; handleIncomingLine(`{"ok":1,"adaptFb":"WEAK","adaptPct":${ds.adaptPct},"adaptRef":${ds.adaptRef.toFixed(2)},"adaptSt":1,"adaptOff":2}`); return; }
     if (cmd === 'CAL') {
@@ -3023,10 +3081,12 @@
     if (cmd === 'OPENLEAD,0' || cmd === 'OPENLEAD,OFF') { ds.openLeadGuard = false; handleIncomingLine('{"ok":1,"openLeadGuard":0}'); return; }
     if (cmd === 'GET') {
       handleIncomingLine(JSON.stringify({
-        fw: 'V8.6.2-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
+        fw: 'V8.6.3-TPNS', deviceId: 'DEMO', mode: ds.neuromod ? 'NEURO' : 'FES',
         emdMs: ds.emdMs, intensityUs: ds.intensityUs, neuroHz: ds.neuroHz,
         phaseDeg: ds.phaseDeg, tpnsPat: ds.tpnsPat,
         adaptSec: ds.adaptSec, adaptMk: ds.adaptMk ? 1 : 0, adaptOff: ds.adaptOff,
+        adaptNw: ds.adaptNw ? 1 : 0, nw: ds.nw, adaptHw: ds.adaptHw ? 1 : 0,
+        actMa: ds.actMa, actHv: ds.actHv,
         medUs: state.nerveUs.MED, radUs: state.nerveUs.RAD, ulnUs: state.nerveUs.ULN,
         jitter: ds.jitter ? 1 : 0, ramp: ds.ramp ? 1 : 0, track: ds.track || 'SPLL', prc: state.prcActive ? 1 : 0,
         adapt: ds.adapt ? 1 : 0, adaptPct: ds.adaptPct, adaptRef: ds.adaptRef, adaptSt: ds.adaptSt,
@@ -3403,6 +3463,17 @@
         $('adaptMkBtn').textContent = state.adaptMultiKnob ? 'Multi-Knob: ON' : 'Multi-Knob: OFF';
         $('adaptMkBtn').className = state.adaptMultiKnob ? 'btn-teal btn-sm' : 'btn-outline btn-sm';
         $('adaptMkBtn').disabled = !connected;
+        const nwRelevant = isTpnsMode && [2, 3, 5].includes(state.tpnsPattern);
+        $('adaptNwBtn').textContent = state.adaptNerveWeight ? 'Nerve Wt: ON' : 'Nerve Wt: OFF';
+        $('adaptNwBtn').className = state.adaptNerveWeight ? 'btn-teal btn-sm' : 'btn-outline btn-sm';
+        $('adaptNwBtn').disabled = !connected || !nwRelevant;
+        $('adaptNwStrip').classList.toggle('hidden', !state.adaptNerveWeight || !nwRelevant);
+        if (state.adaptNerveWeight && nwRelevant) {
+          $('nwMedVal').textContent = `${state.nerveWeights[0]}%`;
+          $('nwRadVal').textContent = `${state.nerveWeights[1]}%`;
+          $('nwUlnWrap').classList.toggle('hidden', state.tpnsPattern === 2);
+          $('nwUlnVal').textContent = `${state.nerveWeights[2]}%`;
+        }
         $('adaptFbStrongBtn').disabled = !connected;
         $('adaptFbWeakBtn').disabled = !connected;
         document.querySelectorAll('.adapt-sec-btn').forEach((b) => {
@@ -3445,9 +3516,15 @@
       $('revEChips').textContent = chips.join(' + ');
       $('dacCurrRow').classList.toggle('hidden', !l.dacPresent);
       $('dacHvRow').classList.toggle('hidden', !l.dacPresent);
+      $('dacHwAdaptRow').classList.toggle('hidden', !l.dacPresent);
       $('adcRow').classList.toggle('hidden', !l.adcPresent);
       if (l.dacPresent) {
         $('hvTrimVal').textContent = `${Math.round(state.targetHvVolts)} V (live ${l.hvBusVolts.toFixed(1)} V)`;
+        $('adaptHwBtn').textContent = state.adaptHwMode ? 'HW Adapt (I/HV): ON' : 'HW Adapt (I/HV): OFF';
+        $('adaptHwBtn').className = (state.adaptHwMode ? 'btn-teal' : 'btn-outline') + ' btn-sm';
+        $('adaptHwBtn').disabled = !connected || !l.adaptOn;
+        $('revEAdaptLive').classList.toggle('hidden', !(l.adaptOn && state.adaptHwMode));
+        $('revEAdaptLive').textContent = `Live: ${Number(state.activeCurrentMa || 0).toFixed(1)} mA · ${Math.round(Number(state.activeHvVolts || state.targetHvVolts))} V`;
       }
       if (l.adcPresent) {
         const cColor = l.contactOk ? '#22C55E' : '#EF4444';
@@ -3895,6 +3972,8 @@
   $('rampBtn').onclick = () => sendCommand('RAMP,TOGGLE');
   $('adaptBtn').onclick = () => sendCommand('ADAPT,TOGGLE');
   $('adaptMkBtn').onclick = () => sendCommand('ADAPT_MK,TOGGLE');
+  $('adaptNwBtn').onclick = () => sendCommand('ADAPT_NW,TOGGLE');
+  $('adaptHwBtn').onclick = () => sendCommand('ADAPT_HW,TOGGLE');
   $('adaptFbStrongBtn').onclick = () => sendCommand('ADAPT_FB,STRONG');
   $('adaptFbWeakBtn').onclick = () => sendCommand('ADAPT_FB,WEAK');
   document.querySelectorAll('.adapt-sec-btn').forEach((b) => {

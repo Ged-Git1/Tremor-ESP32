@@ -459,7 +459,9 @@ private fun DashboardTab(
                     adaptRef = state.adaptRef,
                     adaptIntervalSec = state.adaptIntervalSec,
                     adaptMultiKnob = state.adaptMultiKnob,
-                    adaptOffSec = state.adaptOffSec
+                    adaptOffSec = state.adaptOffSec,
+                    adaptNerveWeight = state.adaptNerveWeight,
+                    nerveWeights = state.nerveWeights
                 )
             }
         }
@@ -472,7 +474,10 @@ private fun DashboardTab(
                     latest = latest,
                     targetCurrentMa = state.targetCurrentMa,
                     targetHvVolts = state.targetHvVolts,
-                    openLeadGuard = state.openLeadGuard
+                    openLeadGuard = state.openLeadGuard,
+                    adaptHwMode = state.adaptHwMode,
+                    activeCurrentMa = state.activeCurrentMa,
+                    activeHvVolts = state.activeHvVolts
                 )
             }
         }
@@ -522,7 +527,9 @@ private fun TpnsAdaptiveCard(
     adaptRef: Float,
     adaptIntervalSec: Int,
     adaptMultiKnob: Boolean,
-    adaptOffSec: Int
+    adaptOffSec: Int,
+    adaptNerveWeight: Boolean,
+    nerveWeights: List<Int>
 ) {
     var medUs by remember(medMaxUs) { mutableStateOf(medMaxUs.toFloat().coerceIn(20f, 180f)) }
     var radUs by remember(radMaxUs) { mutableStateOf(radMaxUs.toFloat().coerceIn(20f, 180f)) }
@@ -792,11 +799,12 @@ private fun TpnsAdaptiveCard(
                     )
                 }
 
+                val nwRelevant = isTpnsMode && tpnsPattern in listOf(2, 3, 5)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilledTonalButton(
                         onClick = { TremorRepository.sendCommand("ADAPT_MK,TOGGLE") },
                         enabled = enabled,
-                        modifier = Modifier.weight(1.1f),
+                        modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = if (adaptMultiKnob) Color(0xFF0D9488) else Color(0xFF1E293B),
                             contentColor = Color.White
@@ -804,6 +812,36 @@ private fun TpnsAdaptiveCard(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
                     ) { Text(if (adaptMultiKnob) "Multi-Knob: ON" else "Multi-Knob: OFF", fontSize = 10.sp, maxLines = 1) }
 
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("ADAPT_NW,TOGGLE") },
+                        enabled = enabled && nwRelevant,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (adaptNerveWeight && nwRelevant) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
+                    ) { Text(if (adaptNerveWeight) "Nerve Wt: ON" else "Nerve Wt: OFF", fontSize = 10.sp, maxLines = 1) }
+                }
+
+                if (adaptNerveWeight && nwRelevant) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0F172A))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("MED ${nerveWeights.getOrElse(0) { 100 }}%", color = Color(0xFFFDE68A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text("RAD ${nerveWeights.getOrElse(1) { 100 }}%", color = Color(0xFFFBCFE8), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        if (tpnsPattern != 2) {
+                            Text("ULN ${nerveWeights.getOrElse(2) { 100 }}%", color = Color(0xFFBBF7D0), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilledTonalButton(
                         onClick = { TremorRepository.sendCommand("ADAPT_FB,STRONG") },
                         enabled = enabled,
@@ -813,7 +851,7 @@ private fun TpnsAdaptiveCard(
                             contentColor = Color(0xFFFECDD3)
                         ),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
-                    ) { Text("Strong −10%", fontSize = 10.sp, maxLines = 1) }
+                    ) { Text("Too Strong −10%", fontSize = 10.sp, maxLines = 1) }
 
                     FilledTonalButton(
                         onClick = { TremorRepository.sendCommand("ADAPT_FB,WEAK") },
@@ -824,7 +862,7 @@ private fun TpnsAdaptiveCard(
                             contentColor = Color(0xFFFDE68A)
                         ),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp)
-                    ) { Text("Weak +10%", fontSize = 10.sp, maxLines = 1) }
+                    ) { Text("No Effect +10%", fontSize = 10.sp, maxLines = 1) }
                 }
 
                 Row(
@@ -999,7 +1037,10 @@ private fun RevEHardwareCard(
     latest: TelemetrySample,
     targetCurrentMa: Float,
     targetHvVolts: Float,
-    openLeadGuard: Boolean
+    openLeadGuard: Boolean,
+    adaptHwMode: Boolean,
+    activeCurrentMa: Float,
+    activeHvVolts: Float
 ) {
     var localCurrMa by remember(targetCurrentMa) { mutableStateOf(targetCurrentMa.coerceIn(0.5f, 10.0f)) }
     var localHvVolts by remember(targetHvVolts) { mutableStateOf(targetHvVolts.coerceIn(74f, 80f)) }
@@ -1097,6 +1138,35 @@ private fun RevEHardwareCard(
                             activeTrackColor = ColorPaused
                         )
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = { TremorRepository.sendCommand("ADAPT_HW,TOGGLE") },
+                        enabled = enabled && latest.adaptOn,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (adaptHwMode) Color(0xFF0D9488) else Color(0xFF1E293B),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            if (adaptHwMode) "HW Adapt (I/HV): ON" else "HW Adapt (I/HV): OFF",
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (latest.adaptOn && adaptHwMode) {
+                        Text(
+                            text = "Active: ${"%.1f".format(activeCurrentMa)} mA • ${activeHvVolts.roundToInt()} V",
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
 
@@ -2301,7 +2371,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "20–100% (≥20 µs)",
                     badgeBg = Color(0xFF134E4A),
                     badgeFg = Color(0xFF99F6E4),
-                    description = "Dual-timescale closed-loop controller (V8.6.1+): fast +5%/+10% attack on tremor flares, slow −5%/−10% decay when calm, quiet OFF-window sampling with artifact rejection & narrowband purity, auto session baseline, and ΔPwr guard (HOLD ≤ −15%, BACKOFF ≥ +15%). V8.6.2+ adds optional Multi-Knob (ADAPT_MK: extends OFF rest 2→4→6 s at ≤60%, habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC in FES/Phase Alt, live TAPS Alt rate), Decay chips (15/30/60/120 s), live Off Xs badge, and Too Strong (−10%) / No Effect (+10%) feedback (ADAPT_FB). Floored at 20 µs and resets to 100% on mode switch, Resume, or manual intensity change."
+                    description = "Dual-timescale closed-loop controller (V8.6.1+): fast +5%/+10% attack on tremor flares, slow −5%/−10% decay when calm, quiet OFF-window sampling with artifact rejection & narrowband purity, auto session baseline, and ΔPwr guard (HOLD ≤ −15%, BACKOFF ≥ +15%). V8.6.2+ adds optional Multi-Knob (ADAPT_MK: extends OFF rest 2→4→6 s at ≤60%, habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC in FES/Phase Alt, live TAPS Alt rate), Decay chips (15/30/60/120 s), live Off Xs badge, and Too Strong (−10%) / No Effect (+10%) feedback (ADAPT_FB). V8.6.3+ adds Nerve Weight (ADAPT_NW: per-nerve weighting MED/RAD/ULN, clamped ≤100%) and HW Adapt (ADAPT_HW: MCP4728 current-first scaling + ADS1015 74–80 V headroom). Floored at 20 µs and resets to 100% on mode switch, Resume, or manual intensity change."
                 )
                 GuideEntryRow(
                     title = "Per-Nerve Comfort Ceilings",
@@ -2535,7 +2605,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                                 badge = "Closed-loop",
                                 badgeBg = Color(0xFF134E4A),
                                 badgeFg = Color(0xFF99F6E4),
-                                description = "ADAPT v2.0 + Multi-Knob: fast flare attack with slow quiet decay (15/30/60/120 s), OFF-window & artifact-filtered sensing, and ΔPwr rebound guard. Multi-Knob adds OFF rest extension (2→4→6 s), habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC, and live TAPS Alt rate. Too Strong / No Effect lets you trim comfort ±10% live. Always floored at ≥ 20 µs and resets to 100% on mode switch, Resume, or manual change."
+                                description = "ADAPT v2.0 + Multi-Knob + Nerve Weight + HW Adapt: fast flare attack with slow quiet decay (15/30/60/120 s), OFF-window & artifact-filtered sensing, and ΔPwr rebound guard. Multi-Knob adds rest extension (2→4→6 s), habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC, and live TAPS Alt rate. Nerve Weight biases TPNS drive toward the strongest-responding nerve (≤100%). On Rev E, HW Adapt scales MCP4728 peak current first while trimming 74–80 V HV headroom. Too Strong / No Effect trims comfort ±10% live. Floored at ≥ 20 µs."
                             )
                             GuideEntryRow(
                                 title = "Per-Nerve Ceilings (MED / RAD / ULN)",

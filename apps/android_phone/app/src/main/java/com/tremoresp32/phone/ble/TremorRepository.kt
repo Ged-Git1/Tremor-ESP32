@@ -385,7 +385,8 @@ object TremorRepository {
                 tpnsPattern = if (state == ConnectionState.DISCONNECTED) 0 else it.tpnsPattern,
                 adaptPct = if (state == ConnectionState.DISCONNECTED) 100 else it.adaptPct,
                 adaptSt = if (state == ConnectionState.DISCONNECTED) 0 else it.adaptSt,
-                adaptOffSec = if (state == ConnectionState.DISCONNECTED) 2 else it.adaptOffSec
+                adaptOffSec = if (state == ConnectionState.DISCONNECTED) 2 else it.adaptOffSec,
+                nerveWeights = if (state == ConnectionState.DISCONNECTED) listOf(100, 100, 100) else it.nerveWeights
             )
         }
     }
@@ -560,6 +561,11 @@ object TremorRepository {
                             adaptIntervalSec = reply.adaptSec ?: current.adaptIntervalSec,
                             adaptMultiKnob = reply.adaptMk ?: current.adaptMultiKnob,
                             adaptOffSec = reply.adaptOff ?: current.adaptOffSec,
+                            adaptNerveWeight = reply.adaptNw ?: current.adaptNerveWeight,
+                            nerveWeights = if (!nextAdaptOn) listOf(100, 100, 100) else (reply.nw ?: current.nerveWeights),
+                            adaptHwMode = reply.adaptHw ?: current.adaptHwMode,
+                            activeCurrentMa = reply.actMa ?: current.activeCurrentMa,
+                            activeHvVolts = reply.actHv ?: current.activeHvVolts,
                             latest = nextLatest,
                             lastMessage = when {
                                 reply.error != null -> "Error: ${reply.error}"

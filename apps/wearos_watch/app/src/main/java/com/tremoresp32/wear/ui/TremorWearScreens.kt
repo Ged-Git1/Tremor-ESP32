@@ -842,6 +842,41 @@ private fun TuningScreen(state: TremorUiState) {
                             secondaryLabel = { Text("Off ${state.adaptOffSec}s • Decay ${state.adaptIntervalSec}s", fontSize = 10.sp) }
                         )
                     }
+                    if (state.isTpnsMode && state.tpnsPattern in listOf(2, 3, 5)) {
+                        item {
+                            val w = state.nerveWeights
+                            Chip(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { TremorRepository.sendCommand("ADAPT_NW,TOGGLE") },
+                                enabled = connected,
+                                colors = ChipDefaults.secondaryChipColors(
+                                    backgroundColor = if (state.adaptNerveWeight) Color(0xFF0D9488) else ColorCardBg,
+                                    contentColor = Color.White
+                                ),
+                                label = { Text(if (state.adaptNerveWeight) "Nerve Wt: ON" else "Nerve Wt: OFF", maxLines = 1) },
+                                secondaryLabel = {
+                                    Text("M${w.getOrElse(0) { 100 }} R${w.getOrElse(1) { 100 }} U${w.getOrElse(2) { 100 }}", fontSize = 10.sp)
+                                }
+                            )
+                        }
+                    }
+                    if (latest.dacPresent) {
+                        item {
+                            Chip(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { TremorRepository.sendCommand("ADAPT_HW,TOGGLE") },
+                                enabled = connected,
+                                colors = ChipDefaults.secondaryChipColors(
+                                    backgroundColor = if (state.adaptHwMode) Color(0xFF0D9488) else ColorCardBg,
+                                    contentColor = Color.White
+                                ),
+                                label = { Text(if (state.adaptHwMode) "HW Adapt: ON" else "HW Adapt: OFF", maxLines = 1) },
+                                secondaryLabel = {
+                                    Text("${"%.1f".format(state.activeCurrentMa)}mA • ${state.activeHvVolts.toInt()}V", fontSize = 10.sp)
+                                }
+                            )
+                        }
+                    }
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1125,7 +1160,7 @@ private fun GuideScreen() {
             item {
                 GuideWearCard(
                     title = "Key Options",
-                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt v2.0: 20–100% live %/state (OFF-win, ΔPwr guard, ≥20 µs floor).\n• Multi-Knob: Off 2–6s, Jitter/Freq, µPRC, TAPS Hz.\n• Feedback: Too Strong / No Effect (±10%).\n• Cal 10s: FFT hold (output OFF)."
+                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt v2.0: 20–100% live %/state (OFF-win, ΔPwr guard, ≥20 µs floor).\n• Multi-Knob: Off 2–6s, Jitter/Freq, µPRC, TAPS Hz.\n• Nerve Wt: Per-nerve MED/RAD/ULN bias.\n• HW Adapt: DAC I-first + 74–80V headroom.\n• Feedback: Too Strong / No Effect (±10%).\n• Cal 10s: FFT hold (output OFF)."
                 )
             }
             item {
@@ -1204,7 +1239,7 @@ private fun GuideBenefitsScreen() {
             item {
                 GuideWearCard(
                     title = "Options & Trackers",
-                    body = "• 5 µs steps <60 µs: Smooth titration.\n• Ramp: Removes onset zap.\n• Jitter: Fights habituation.\n• Adapt v2.0: Fast flare attack, ΔPwr guard, ≥20 µs floor.\n• Multi-Knob: Extends Off 2–6s, anti-habit., µPRC, TAPS Hz.\n• Feedback: ±10% comfort trim.\n• GYRO: Tracks wrist rotation.\n• BMFLC: Cuts phase lag.\n• PRC 32s: Auto-tunes phase."
+                    body = "• 5 µs steps <60 µs: Smooth titration.\n• Ramp: Removes onset zap.\n• Jitter: Fights habituation.\n• Adapt v2.0: Fast flare attack, ΔPwr guard, ≥20 µs floor.\n• Multi-Knob: Extends Off 2–6s, anti-habit., µPRC, TAPS Hz.\n• Nerve Wt / HW Adapt: Best-nerve bias & Rev E I-first/HV trim.\n• Feedback: ±10% comfort trim.\n• GYRO: Tracks wrist rotation.\n• BMFLC: Cuts phase lag.\n• PRC 32s: Auto-tunes phase."
                 )
             }
             item {
