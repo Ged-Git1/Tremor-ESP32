@@ -1,4 +1,4 @@
-# Tremor ESP32 — Electrode Placement Guide (`V8.6.0-TPNS` / Rev B–E)
+# Tremor ESP32 — Electrode Placement Guide (`V8.6.2-TPNS` / Rev B–E)
 
 Because the Tremor ESP32 output stage is **symmetric, charge-balanced biphasic** (`24 mA` fixed limit on **V6 Rev B**, `~9.5 mA` on **Rev D**, or `0.5–10.0 mA` software-programmable `MCP4728` limit on **Rev D Compact / Rev E Stacked**), pad polarity (`OUT_A` vs `OUT_B`) is interchangeable in every mode.
 

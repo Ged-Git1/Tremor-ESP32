@@ -1125,7 +1125,7 @@ private fun GuideScreen() {
             item {
                 GuideWearCard(
                     title = "Key Options",
-                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt v2.0: 20–100% live %/state (OFF-win, ΔPwr guard, ≥20 µs floor).\n• Cal 10s: FFT hold (output OFF)."
+                    body = "• Max PW: 500 µs FES / 180 µs NEURO+TPNS.\n• EMD & Auto Phase (PRC): FES / Phase Alt.\n• Freq (5–20 Hz): NEURO / 2-Ch / 3-Ch / CR.\n• Ramp (250 ms) & Tracker (SPLL/GYRO/BMFLC).\n• Jitter (±35%): N/A in phase/SR/TAPS.\n• Adapt v2.0: 20–100% live %/state (OFF-win, ΔPwr guard, ≥20 µs floor).\n• Multi-Knob: Off 2–6s, Jitter/Freq, µPRC, TAPS Hz.\n• Feedback: Too Strong / No Effect (±10%).\n• Cal 10s: FFT hold (output OFF)."
                 )
             }
             item {
@@ -1204,7 +1204,7 @@ private fun GuideBenefitsScreen() {
             item {
                 GuideWearCard(
                     title = "Options & Trackers",
-                    body = "• 5 µs steps <60 µs: Smooth titration.\n• Ramp: Removes onset zap.\n• Jitter: Fights habituation.\n• Adapt: Saves battery (≥20 µs floor).\n• GYRO: Tracks wrist rotation.\n• BMFLC: Cuts phase lag.\n• PRC 32s: Auto-tunes phase."
+                    body = "• 5 µs steps <60 µs: Smooth titration.\n• Ramp: Removes onset zap.\n• Jitter: Fights habituation.\n• Adapt v2.0: Fast flare attack, ΔPwr guard, ≥20 µs floor.\n• Multi-Knob: Extends Off 2–6s, anti-habit., µPRC, TAPS Hz.\n• Feedback: ±10% comfort trim.\n• GYRO: Tracks wrist rotation.\n• BMFLC: Cuts phase lag.\n• PRC 32s: Auto-tunes phase."
                 )
             }
             item {

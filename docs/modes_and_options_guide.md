@@ -1,4 +1,4 @@
-# Tremor ESP32 (`V8.6.0-TPNS`) — Modes & Options Guide
+# Tremor ESP32 (`V8.6.2-TPNS`) — Modes & Options Guide
 
 A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tracking model, tuning control, Rev D/E hardware driver, and safety feature works — along with the **engineering/physiological reasoning**, **possible benefits**, and **trade-offs**. For illustrated pad layouts and wearable wristband construction rules, see [`electrode_placement_guide.md`](electrode_placement_guide.md).
 
@@ -155,7 +155,8 @@ A complete reference explaining **how** each therapy mode, TPNS sub-pattern, tra
 - **5-Slot Custom Presets:** Save, rename, overwrite, clear, and recall complete configurations (Web adds JSON export/import). Recall sends **4 ordered, `90 ms`-paced packets** (`MODE` first, then `INT`/`INT_CH`, then `JITTER`/`ADAPT`/Rev E, then `GET`) so mode transitions never overwrite saved intensity ceilings.
 - **Held 15-Minute Session Timer:** Counts down only while actively delivering therapy; freezes across `Pause`, `Suspend`, and `CAL`. Resets to `15:00` *only* after reaching `00:00` (preventing accidental marathon sessions from repeated pauses).
 - **Daily Trends (`0–4` Scale) & Comfort Rating (`1–5`):** Tracks average/peak tremor power and session comfort ratings locally over up to 90 sessions to help compare protocols (`FES` vs `NEURO` vs `CR 3-Ch` vs `TAPS Alt`) objectively over days.
-- **30-Column Local CSV Export:** Streams timestamped `20 Hz` IMU, tracking, pulse-width, mux-channel, battery, and Rev E contact metrics (`tremor_<deviceId>_<timestamp>.csv`) for offline analysis in Python/Excel/MATLAB.
+- **32-Column Local CSV Export:** Streams timestamped `20 Hz` IMU, tracking, pulse-width, mux-channel, battery, Rev E contact metrics, and live **`adaptPct` / `adaptSt`** state (`tremor_<deviceId>_<timestamp>.csv`) for offline analysis in Python/Excel/MATLAB.
+- **Live `Adapt %` Graph Overlay & 3-Page In-App Guide (`V8.6.2-TPNS`):** Web & Android Phone live 20 Hz graphs overlay a **dashed teal `Adapt %` line** (`20–100%`) when `Adapt` is enabled. All 3 companion apps (Web, Android Phone, Wear OS) include a **3-page Guide** covering **Controls Reference**, **Modes & Benefits**, and **Electrode Placement** (Web embeds the 4 placement diagrams).
 - **SHA-256 Verified BLE OTA:** Wireless firmware updates with dual-partition rollback (`default_8MB.csv`, `180 B` chunks compatible with macOS CoreBluetooth MTUs) and automatic **`enterHvSuspend()`** lockout during flashing.
 - **Web Bluetooth Demo Mode:** Full 20 Hz simulator in `apps/web_tremor/` (including `CR 3-Ch`, `SR Noise`, `TAPS Alt`, `Ramp`, per-nerve bar heights, `CAL_DONE`, `PRC_DONE`, and `00:00` session timeout) for previewing and verifying UI changes with zero hardware attached.
 - **Soft Pause vs Full HV Suspend:**

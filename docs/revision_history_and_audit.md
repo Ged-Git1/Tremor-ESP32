@@ -1,4 +1,4 @@
-# Revision History & Safety Audit Summary (V4 → V8.6.0-TPNS)
+# Revision History & Safety Audit Summary (V4 → V8.6.2-TPNS)
 
 Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread (`1e182ffd35b6e558`).
 
@@ -74,11 +74,21 @@ Imported from the **ESP32 Tremor Detection and Cancellation** engineering thread
     3. **Automated Phase-Response Curve Sweep (`PRC` / `PRC_ABORT`):** `32 s` sweep across `0°–315°` in `45°` steps (`0.5 s` settle + `3.5 s` measure) in `FES`/`TPNS_PHASE` that auto-locks onto the minimum-tremor phase and emits `PRC_DONE`.
     4. **Coordinated Reset (`MODE,TPNS_CR`), Stochastic Resonance (`MODE,TPNS_SR`), & TAPS Alternating Bursts (`MODE,TPNS_TAPS`):** Randomized `3 ON / 2 silent` 3-nerve CR sequence, random-interval gentle sub-motor SR (`≤ 60 µs`, `≥ 25 ms`), and tremor-frequency alternating `MED ↔ RAD` bursts (`40 Hz` max, all preserving `180 µs` wrist cap & break-before-make PhotoMOS safety).
 
-## Companion Apps (2026-12-29 Parity Pass)
+- **V8.6.1-TPNS (Response-Aware `ADAPT v2.0` — `#13–#16`):**
+  - Replaced the coarse `60 s` `±20%` timer with a dual-EMA fast-attack/slow-decay controller (`adaptShortEma` `τ ≈ 1 s` + `adaptFastEma` `τ ≈ 3 s`, `5%`/`10%` micro-steps, `5 µs`-rounded output, `ADAPT_SEC,15-600`).
+  - Added rhythmic `OFF`-window sampling (skipping `ON` + `250 ms` ring-down), settle-aware `ΔPwr` `HOLD`/`BACKOFF` guard (`±15%`), broadband artifact gating + `4× ref` outlier cap + `BMFLC`/`SPLL` narrowband purity weighting, and auto-blended session baseline (`65%` live / `35%` `cal_base`).
+  - Extended BLE CSV to **30 fields** (**32-column** exported CSV with `adaptPct` & `adaptSt` live at 20 Hz) and added color-coded live `ADAPT v2.0` readouts across Web, Android Phone, and Wear OS.
+- **V8.6.2-TPNS (Multi-Knob `ADAPT`, App Controls & Placement Guide — `#17` & `#19`):**
+  - Added optional **`ADAPT_MK,0|1|TOGGLE`** (NVS `"adapt_mk"`, default `OFF`): extends rhythmic `OFF` rest `2 → 4 → 6 s` at `≤ 60%` (snaps to `2 s` on flare), habituation countermeasure (`Jitter` then `FREQ ±1 Hz` within `8–14 Hz`), live `±15°` micro-PRC dither in `FES`/`Phase Alt` (auto-restored on pause/abort), and live `TAPS Alt` rate tracking (`τ ≈ 15 s`, `3.5–6.25 Hz`).
+  - Added **`ADAPT_FB,STRONG|WEAK`** (`±10%`, `adaptRef × 1.15 / × 0.85`, resets `adaptOffSec = 2` on `WEAK`) and appended `adaptSec`/`adaptMk`/`adaptOff` to `GET` JSON Line 1 (under macOS `175 B` MTU).
+  - Updated **Rev E HV Bottom BOM `L2`** to **`C55381767`** (`jieerrui PNR5040-330-M`, `33 µH`, `1.35 A`, `5040`) and added **Rev E 3D TPU case** exports.
+  - Updated companion apps with `Multi-Knob`, `Off Xs`, `Decay` (`15/30/60/120 s`), `Too Strong (−10%)` / `No Effect (+10%)`, dashed teal **`Adapt %`** live-graph overlay (Web & Phone), and **Page 3: Electrode Placement Guide** (all 3 apps).
+
+## Companion Apps (2026-12-29 → 2027-01-02 Parity Pass)
 - **Web Bluetooth App (`apps/web_tremor/`):** Zero-install single-page HTML/JS app for Windows & macOS (Chrome, Edge, Brave) hosted on GitHub Pages with full Android parity, `180 B`-chunk SHA-256 BLE OTA, live TX/RX console, and offline Demo Mode (with fixed `00:00` session timeout auto-pause).
 - **Shared UX Upgrades (Web, Android Phone & Wear OS):**
   - 3-way top-level therapy mode selector (**`FES` | `NEURO` | `TPNS`**) that hides/greys out irrelevant options per mode and hides `TPNS` on legacy non-TPNS firmware.
-  - **Mux-color-coded live 20 Hz graph** (`MED` Amber, `RAD` Pink, `ULN` Green).
+  - **Mux-color-coded live 20 Hz graph** (`MED` Amber, `RAD` Pink, `ULN` Green) + dashed teal **`Adapt %`** overlay (Web & Phone).
   - **5-slot custom Presets** with safe `90 ms`-paced multi-packet recall (+ JSON export/import on Web).
-  - **Guide** tab/page explaining modes, TPNS patterns, options, Rev E drivers, graph colors, and safety controls.
+  - **3-page Guide** tab/page covering **Controls Reference**, **Modes & Benefits**, and **Electrode Placement** (plus Rev E drivers, graph colors, and safety controls).
   - **`5 µs` pulse-width graduation below `60 µs`** and immediate `GET` sync for `medUs`/`radUs`/`ulnUs`.

@@ -2301,7 +2301,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                     badge = "20–100% (≥20 µs)",
                     badgeBg = Color(0xFF134E4A),
                     badgeFg = Color(0xFF99F6E4),
-                    description = "Dual-timescale closed-loop controller (V8.6.1+): fast +5%/+10% attack on tremor flares, slow −5%/−10% decay when calm, quiet OFF-window sampling with artifact rejection & narrowband purity, auto session baseline, and ΔPwr guard (HOLD ≤ −15%, BACKOFF ≥ +15%). Shows live adaptPct, state badge & Ref. Floored at 20 µs and resets to 100% on mode switch, Resume, or manual intensity change."
+                    description = "Dual-timescale closed-loop controller (V8.6.1+): fast +5%/+10% attack on tremor flares, slow −5%/−10% decay when calm, quiet OFF-window sampling with artifact rejection & narrowband purity, auto session baseline, and ΔPwr guard (HOLD ≤ −15%, BACKOFF ≥ +15%). V8.6.2+ adds optional Multi-Knob (ADAPT_MK: extends OFF rest 2→4→6 s at ≤60%, habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC in FES/Phase Alt, live TAPS Alt rate), Decay chips (15/30/60/120 s), live Off Xs badge, and Too Strong (−10%) / No Effect (+10%) feedback (ADAPT_FB). Floored at 20 µs and resets to 100% on mode switch, Resume, or manual intensity change."
                 )
                 GuideEntryRow(
                     title = "Per-Nerve Comfort Ceilings",
@@ -2378,13 +2378,14 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                             fontSize = 12.sp
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             GuideSwatch(Color(0xFF38BDF8), "Tremor")
                             GuideSwatch(Color(0xFFF59E0B), "MED")
                             GuideSwatch(Color(0xFFEC4899), "RAD")
                             GuideSwatch(Color(0xFF22C55E), "ULN")
+                            GuideSwatch(Color(0xFF2DD4BF), "Adapt %")
                         }
                     }
                 }
@@ -2534,7 +2535,7 @@ private fun GuideTab(modifier: Modifier = Modifier) {
                                 badge = "Closed-loop",
                                 badgeBg = Color(0xFF134E4A),
                                 badgeFg = Color(0xFF99F6E4),
-                                description = "Scales intensity down during calm intervals for comfort and battery life without silently zeroing output; auto-resets to 100% on mode switch, Resume, or manual adjustment."
+                                description = "ADAPT v2.0 + Multi-Knob: fast flare attack with slow quiet decay (15/30/60/120 s), OFF-window & artifact-filtered sensing, and ΔPwr rebound guard. Multi-Knob adds OFF rest extension (2→4→6 s), habituation Jitter/FREQ ±1 Hz, ±15° micro-PRC, and live TAPS Alt rate. Too Strong / No Effect lets you trim comfort ±10% live. Always floored at ≥ 20 µs and resets to 100% on mode switch, Resume, or manual change."
                             )
                             GuideEntryRow(
                                 title = "Per-Nerve Ceilings (MED / RAD / ULN)",

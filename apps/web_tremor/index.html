@@ -1361,7 +1361,7 @@
                 <span class="guide-name">Adapt (Response-Aware ADAPT v2.0)</span>
                 <span class="guide-badge">20–100% (≥ 20 µs)</span>
               </div>
-              <p class="guide-desc">Dual-timescale closed-loop controller (<strong>V8.6.1+</strong>): fast <strong>+5%/+10%</strong> attack on tremor flares, slow <strong>−5%/−10%</strong> decay when calm, quiet <strong>OFF-window</strong> sampling with broadband artifact rejection &amp; narrowband purity weighting, auto-blended session baseline, and a <strong>ΔPwr</strong> guard (<strong>HOLD</strong> on drop ≤ −15%, <strong>BACKOFF</strong> on rebound ≥ +15%). Displays live <code>adaptPct</code>, state badge, and <code>Ref</code>. Floored at <strong>20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual intensity change.</p>
+              <p class="guide-desc">Dual-timescale closed-loop controller (<strong>V8.6.1+</strong>): fast <strong>+5%/+10%</strong> attack on tremor flares, slow <strong>−5%/−10%</strong> decay when calm, quiet <strong>OFF-window</strong> sampling with broadband artifact rejection &amp; narrowband purity weighting, auto-blended session baseline, and a <strong>ΔPwr</strong> guard (<strong>HOLD</strong> on drop ≤ −15%, <strong>BACKOFF</strong> on rebound ≥ +15%). In <strong>V8.6.2+</strong>, adds optional <strong>Multi-Knob</strong> (<code>ADAPT_MK</code>: extends rhythmic <code>OFF</code> rest <code>2 → 4 → 6 s</code> at ≤ 60%, auto-enables <strong>Jitter</strong> or nudges <strong>FREQ ±1 Hz</strong> on habituation, runs <strong>±15°</strong> micro-PRC dither in FES/Phase Alt, and tracks live <strong>TAPS Alt</strong> rate), <strong>Decay</strong> chips (<code>15/30/60/120 s</code>), live <strong>Off Xs</strong> pill, and <strong>Too Strong (−10%) / No Effect (+10%)</strong> feedback (<code>ADAPT_FB</code>). Floored at <strong>20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual intensity change.</p>
             </div>
             <div class="guide-item">
               <div class="guide-head">
@@ -1446,6 +1446,7 @@
                 <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#F59E0B;"></span>MED pulse</span>
                 <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#EC4899;"></span>RAD pulse</span>
                 <span style="display:inline-flex; align-items:center; gap:5px;"><span class="swatch" style="background:#22C55E;"></span>ULN pulse</span>
+                <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:12px; height:0; border-top:2px dashed #2DD4BF; display:inline-block;"></span>Adapt %</span>
               </p>
             </div>
             <div class="guide-item">
@@ -1623,7 +1624,7 @@
                   <span class="guide-name">Adapt (20–100%, ≥ 20 µs Floor)</span>
                   <span class="guide-badge">Closed-loop</span>
                 </div>
-                <p class="guide-desc">Scales intensity down during calm intervals for comfort and battery life without ever silently zeroing output; auto-resets to 100% on mode switch, Resume, or manual adjustment.</p>
+                <p class="guide-desc"><strong>ADAPT v2.0 + Multi-Knob:</strong> Fast attack on flares with slow quiet decay (<code>15/30/60/120 s</code>), quiet <strong>OFF-window</strong> &amp; artifact-filtered sensing, and a <strong>ΔPwr</strong> rebound guard. Enabling <strong>Multi-Knob</strong> adds rhythmic rest extension (<code>2→4→6 s</code>), anti-habituation <strong>Jitter/FREQ ±1 Hz</strong>, <strong>±15°</strong> micro-PRC, and live <strong>TAPS Alt</strong> rate tracking. <strong>Too Strong / No Effect</strong> lets you nudge target comfort <strong>±10%</strong> immediately. Always floored at <strong>≥ 20 µs</strong> and resets to <strong>100%</strong> on mode switch, Resume, or manual change.</p>
               </div>
               <div class="guide-item">
                 <div class="guide-head">
