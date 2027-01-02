@@ -85,7 +85,7 @@ fun TremorWearApp(
     onDisconnectClick: () -> Unit
 ) {
     val state by TremorRepository.uiState.collectAsState()
-    val pagerState = rememberPagerState(pageCount = { 7 })
+    val pagerState = rememberPagerState(pageCount = { 8 })
 
     MaterialTheme {
         Box(
@@ -105,22 +105,23 @@ fun TremorWearApp(
                     )
                     1 -> GraphScreen(state = state)
                     2 -> TuningScreen(state = state)
-                    3 -> PresetsScreen(state = state)
-                    4 -> GuideScreen()
-                    5 -> GuideBenefitsScreen()
-                    6 -> GuidePlacementScreen()
+                    3 -> AdaptiveScreen(state = state)
+                    4 -> PresetsScreen(state = state)
+                    5 -> GuideScreen()
+                    6 -> GuideBenefitsScreen()
+                    7 -> GuidePlacementScreen()
                 }
             }
 
-            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Presets | Guide | Why | Placement)
+            // Minimal bottom page indicator dots (Controls | Graph | Tuning | Adaptive | Presets | Guide | Why | Placement)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(7) { idx ->
+                repeat(8) { idx ->
                     val selected = pagerState.currentPage == idx
                     Box(
                         modifier = Modifier
@@ -719,7 +720,7 @@ private fun TuningScreen(state: TremorUiState) {
                         }
                     )
                 }
-            } else {
+            } else if (state.tpnsPattern in listOf(0, 2, 3, 5)) {
                 val neuroHz = state.neuroFreqHz.coerceIn(5, 20)
                 item {
                     StepperRow(
@@ -740,7 +741,7 @@ private fun TuningScreen(state: TremorUiState) {
                 }
             }
 
-            // TPNS / Adaptive quick actions (V8.4+ / TPNS firmware)
+            // Therapy quick actions (V8.4+ / TPNS firmware)
             if (state.isTpnsCapable) {
                 if (state.isTpnsMode) {
                     item {
@@ -765,6 +766,20 @@ private fun TuningScreen(state: TremorUiState) {
                         )
                     }
                 }
+                if (state.isJitterRelevant) {
+                    item {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
+                            enabled = connected,
+                            colors = ChipDefaults.secondaryChipColors(
+                                backgroundColor = if (latest.jitterOn) Color(0xFF0D9488) else ColorCardBg,
+                                contentColor = Color.White
+                            ),
+                            label = { Text(if (latest.jitterOn) "Jitter: ON" else "Jitter: OFF", maxLines = 1) }
+                        )
+                    }
+                }
                 item {
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
@@ -777,131 +792,6 @@ private fun TuningScreen(state: TremorUiState) {
                         label = { Text("Calibrate 10s", maxLines = 1) },
                         secondaryLabel = { Text("Ch ${latest.muxChannelName} • Pwr ${"%.2f".format(latest.bandPwr)}", fontSize = 10.sp) }
                     )
-                }
-                item {
-                    Chip(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { TremorRepository.sendCommand("JITTER,TOGGLE") },
-                        enabled = connected && state.isJitterRelevant,
-                        colors = ChipDefaults.secondaryChipColors(
-                            backgroundColor = if (state.isJitterRelevant && latest.jitterOn) Color(0xFF0D9488) else ColorCardBg,
-                            contentColor = Color.White
-                        ),
-                        label = {
-                            Text(
-                                if (!state.isJitterRelevant) "Jitter: N/A"
-                                else if (latest.jitterOn) "Jitter: ON"
-                                else "Jitter: OFF",
-                                maxLines = 1
-                            )
-                        }
-                    )
-                }
-                item {
-                    val adaptStName = TelemetrySample.adaptStateLabel(state.adaptSt)
-                    val adaptBg = if (!latest.adaptOn) ColorCardBg else when (state.adaptSt) {
-                        1 -> Color(0xFFB45309) // ATTACK (amber)
-                        2 -> Color(0xFF0369A1) // DECAY (sky)
-                        3 -> Color(0xFF15803D) // HOLD (emerald)
-                        4 -> Color(0xFFBE123C) // BACKOFF (rose)
-                        5 -> Color(0xFF0D9488) // STEADY (teal)
-                        else -> Color(0xFF334155) // INIT (slate)
-                    }
-                    Chip(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
-                        enabled = connected,
-                        colors = ChipDefaults.secondaryChipColors(
-                            backgroundColor = adaptBg,
-                            contentColor = Color.White
-                        ),
-                        label = {
-                            Text(
-                                if (latest.adaptOn) "Adapt: ${state.adaptPct}% $adaptStName" else "Adapt: OFF",
-                                maxLines = 1
-                            )
-                        },
-                        secondaryLabel = if (latest.adaptOn) {
-                            { Text("Ref ${"%.2f".format(state.adaptRef)} • Pwr ${"%.2f".format(latest.bandPwr)}", fontSize = 10.sp) }
-                        } else {
-                            null
-                        }
-                    )
-                }
-                if (latest.adaptOn) {
-                    item {
-                        Chip(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { TremorRepository.sendCommand("ADAPT_MK,TOGGLE") },
-                            enabled = connected,
-                            colors = ChipDefaults.secondaryChipColors(
-                                backgroundColor = if (state.adaptMultiKnob) Color(0xFF0D9488) else ColorCardBg,
-                                contentColor = Color.White
-                            ),
-                            label = { Text(if (state.adaptMultiKnob) "Multi-Knob: ON" else "Multi-Knob: OFF", maxLines = 1) },
-                            secondaryLabel = { Text("Off ${state.adaptOffSec}s • Decay ${state.adaptIntervalSec}s", fontSize = 10.sp) }
-                        )
-                    }
-                    if (state.isTpnsMode && state.tpnsPattern in listOf(2, 3, 5)) {
-                        item {
-                            val w = state.nerveWeights
-                            Chip(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { TremorRepository.sendCommand("ADAPT_NW,TOGGLE") },
-                                enabled = connected,
-                                colors = ChipDefaults.secondaryChipColors(
-                                    backgroundColor = if (state.adaptNerveWeight) Color(0xFF0D9488) else ColorCardBg,
-                                    contentColor = Color.White
-                                ),
-                                label = { Text(if (state.adaptNerveWeight) "Nerve Wt: ON" else "Nerve Wt: OFF", maxLines = 1) },
-                                secondaryLabel = {
-                                    Text("M${w.getOrElse(0) { 100 }} R${w.getOrElse(1) { 100 }} U${w.getOrElse(2) { 100 }}", fontSize = 10.sp)
-                                }
-                            )
-                        }
-                    }
-                    if (latest.dacPresent) {
-                        item {
-                            Chip(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { TremorRepository.sendCommand("ADAPT_HW,TOGGLE") },
-                                enabled = connected,
-                                colors = ChipDefaults.secondaryChipColors(
-                                    backgroundColor = if (state.adaptHwMode) Color(0xFF0D9488) else ColorCardBg,
-                                    contentColor = Color.White
-                                ),
-                                label = { Text(if (state.adaptHwMode) "HW Adapt: ON" else "HW Adapt: OFF", maxLines = 1) },
-                                secondaryLabel = {
-                                    Text("${"%.1f".format(state.activeCurrentMa)}mA • ${state.activeHvVolts.toInt()}V", fontSize = 10.sp)
-                                }
-                            )
-                        }
-                    }
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Button(
-                                onClick = { TremorRepository.sendCommand("ADAPT_FB,STRONG") },
-                                enabled = connected,
-                                modifier = Modifier.weight(1f).height(36.dp),
-                                colors = ButtonDefaults.secondaryButtonColors(
-                                    backgroundColor = Color(0xFF4C0519),
-                                    contentColor = Color(0xFFFECDD3)
-                                )
-                            ) { Text("Strong", fontSize = 10.sp, maxLines = 1) }
-                            Button(
-                                onClick = { TremorRepository.sendCommand("ADAPT_FB,WEAK") },
-                                enabled = connected,
-                                modifier = Modifier.weight(1f).height(36.dp),
-                                colors = ButtonDefaults.secondaryButtonColors(
-                                    backgroundColor = Color(0xFF451A03),
-                                    contentColor = Color(0xFFFDE68A)
-                                )
-                            ) { Text("Weak", fontSize = 10.sp, maxLines = 1) }
-                        }
-                    }
                 }
             }
 
@@ -1120,6 +1010,150 @@ private fun stepPulseUsUp(cur: Int, maxUs: Int = 500): Int {
 private fun stepPulseUsDown(cur: Int, maxUs: Int = 500): Int {
     val next = if (cur <= 60) maxOf(20, cur - 5) else maxOf(60, cur - 10)
     return next.coerceIn(20, maxUs)
+}
+
+@Composable
+private fun AdaptiveScreen(state: TremorUiState) {
+    val listState = rememberScalingLazyListState()
+    val connected = state.connectionState == ConnectionState.CONNECTED
+    val latest = state.latest
+
+    Scaffold(
+        timeText = { TimeText() },
+        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = 26.dp, bottom = 22.dp, start = 10.dp, end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Text(
+                    text = "Adaptive",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (!state.isTpnsCapable) {
+                item {
+                    GuideWearCard(
+                        title = "Not Available",
+                        body = "Connect V8.4+ / TPNS firmware to enable ADAPT v2.0, Multi-Knob, Nerve Wt, and HW Adapt."
+                    )
+                }
+            } else {
+                item {
+                    val adaptStName = TelemetrySample.adaptStateLabel(state.adaptSt)
+                    val adaptBg = if (!latest.adaptOn) ColorCardBg else when (state.adaptSt) {
+                        1 -> Color(0xFFB45309)
+                        2 -> Color(0xFF0369A1)
+                        3 -> Color(0xFF15803D)
+                        4 -> Color(0xFFBE123C)
+                        5 -> Color(0xFF0D9488)
+                        else -> Color(0xFF334155)
+                    }
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { TremorRepository.sendCommand("ADAPT,TOGGLE") },
+                        enabled = connected,
+                        colors = ChipDefaults.secondaryChipColors(
+                            backgroundColor = adaptBg,
+                            contentColor = Color.White
+                        ),
+                        label = {
+                            Text(
+                                if (latest.adaptOn) "Adapt: ${state.adaptPct}% $adaptStName" else "Adapt: OFF",
+                                maxLines = 1
+                            )
+                        },
+                        secondaryLabel = if (latest.adaptOn) {
+                            { Text("Ref ${"%.2f".format(state.adaptRef)} • Pwr ${"%.2f".format(latest.bandPwr)}", fontSize = 10.sp) }
+                        } else {
+                            { Text("Tap to enable ADAPT v2.0", fontSize = 10.sp) }
+                        }
+                    )
+                }
+                if (latest.adaptOn) {
+                    item {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { TremorRepository.sendCommand("ADAPT_MK,TOGGLE") },
+                            enabled = connected,
+                            colors = ChipDefaults.secondaryChipColors(
+                                backgroundColor = if (state.adaptMultiKnob) Color(0xFF0D9488) else ColorCardBg,
+                                contentColor = Color.White
+                            ),
+                            label = { Text(if (state.adaptMultiKnob) "Multi-Knob: ON" else "Multi-Knob: OFF", maxLines = 1) },
+                            secondaryLabel = { Text("Off ${state.adaptOffSec}s • Decay ${state.adaptIntervalSec}s", fontSize = 10.sp) }
+                        )
+                    }
+                    if (state.isTpnsMode && state.tpnsPattern in listOf(2, 3, 5)) {
+                        item {
+                            val w = state.nerveWeights
+                            Chip(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { TremorRepository.sendCommand("ADAPT_NW,TOGGLE") },
+                                enabled = connected,
+                                colors = ChipDefaults.secondaryChipColors(
+                                    backgroundColor = if (state.adaptNerveWeight) Color(0xFF0D9488) else ColorCardBg,
+                                    contentColor = Color.White
+                                ),
+                                label = { Text(if (state.adaptNerveWeight) "Nerve Wt: ON" else "Nerve Wt: OFF", maxLines = 1) },
+                                secondaryLabel = {
+                                    Text("M${w.getOrElse(0) { 100 }} R${w.getOrElse(1) { 100 }} U${w.getOrElse(2) { 100 }}", fontSize = 10.sp)
+                                }
+                            )
+                        }
+                    }
+                    if (latest.dacPresent) {
+                        item {
+                            Chip(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { TremorRepository.sendCommand("ADAPT_HW,TOGGLE") },
+                                enabled = connected,
+                                colors = ChipDefaults.secondaryChipColors(
+                                    backgroundColor = if (state.adaptHwMode) Color(0xFF0D9488) else ColorCardBg,
+                                    contentColor = Color.White
+                                ),
+                                label = { Text(if (state.adaptHwMode) "HW Adapt: ON" else "HW Adapt: OFF", maxLines = 1) },
+                                secondaryLabel = {
+                                    Text("${"%.1f".format(state.activeCurrentMa)}mA • ${state.activeHvVolts.toInt()}V", fontSize = 10.sp)
+                                }
+                            )
+                        }
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Button(
+                                onClick = { TremorRepository.sendCommand("ADAPT_FB,STRONG") },
+                                enabled = connected,
+                                modifier = Modifier.weight(1f).height(36.dp),
+                                colors = ButtonDefaults.secondaryButtonColors(
+                                    backgroundColor = Color(0xFF4C0519),
+                                    contentColor = Color(0xFFFECDD3)
+                                )
+                            ) { Text("Strong", fontSize = 10.sp, maxLines = 1) }
+                            Button(
+                                onClick = { TremorRepository.sendCommand("ADAPT_FB,WEAK") },
+                                enabled = connected,
+                                modifier = Modifier.weight(1f).height(36.dp),
+                                colors = ButtonDefaults.secondaryButtonColors(
+                                    backgroundColor = Color(0xFF451A03),
+                                    contentColor = Color(0xFFFDE68A)
+                                )
+                            ) { Text("Weak", fontSize = 10.sp, maxLines = 1) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
