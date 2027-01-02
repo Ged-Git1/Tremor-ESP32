@@ -28,6 +28,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 │   ├── v6_compact/               # V6 Compact / Rev C PCB (39×33 mm 4-layer, soft-power)
 │   ├── revD_compact/             # Rev D Compact Expanded (54×43 mm 4-layer, TPNS + DAC/ADC)
 │   ├── revE_stacked/             # Rev E Stacked 2-PCB TPNS (46×38 mm 2L+4L + JLCPCB pack)
+│   ├── electrode_bracelets/      # 3D-printable 4-electrode TPU wrist bracelets (S/M/L + rigid pin)
 │   ├── tpns_mux_addon/           # Plug-in 3-Ch PhotoMOS TPNS wrist array mux
 │   └── charging_circuit_option/  # External TP4056 + MAX17048 + USB_DET OR-gate option
 ├── firmware/
@@ -62,6 +63,7 @@ Controlled via companion **Android Phone** and **Wear OS Watch** Bluetooth LE ap
 | [`hardware/v6_compact/`](hardware/v6_compact/) | **V6 Compact / Rev C** (`39 × 33 mm`, 4-layer) | Ultra-slim 4-layer redesign (`In1.Cu` GND, `In2.Cu` VBAT_SW). Adds soft-power P-FET latch, `2.5 mm` TENS jack, MLCC HV bulk bank (`C5A–C5C`), removes tactile buttons (BLE-only control), and includes **`C18` (`1 nF 50 V`)** `HV_FB` filter across `R6`. |
 | [`hardware/revD_compact/`](hardware/revD_compact/) | **Rev D Compact Expanded** (`54 × 43 mm`, 4-layer) | Single-board all-in-one TPNS revision integrating `R9 = 68 Ω`, 3-ch `AQW214S` PhotoMOS mux + `3× 2.5 mm` jacks, `MCP4728` + `TLV2372` + `R34` programmable current/HV trim, and `ADS1015` + `BAT54S` open-lead sensing (`0` DRC errors). |
 | [`hardware/revE_stacked/`](hardware/revE_stacked/) | **Rev E Stacked Two-PCB TPNS** (`46 × 38 mm`, 2L + 4L) | Splits LV (`RevE_LV_Top`, 2L) and HV (`RevE_HV_Bottom`, 4L) onto two `46 × 38 mm` boards mated via `2× 1×10` `2.54 mm` headers with zero `80 V` crossing the stack, fail-safe pull-downs on Board B, and ready-to-upload [`jlcpcb/`](hardware/revE_stacked/jlcpcb/) Gerbers/BOM/CPLs. |
+| [`hardware/electrode_bracelets/`](hardware/electrode_bracelets/) | **4-Electrode TPU Wrist Bracelets** (`S` / `M` / `L`) | 3D-printable `COM`/`RAD`/`MED`/`ULN` snap-connector wristbands (`Ø 17.23 mm` snap heads) in **through-hole + separate rigid pin** (recommended, `Pin_FlatStrong` / `Pin_Round`), **through-hole single-piece**, and **pocket-style** variants (STLs + STEPs, `0%` supports). |
 | [`hardware/tpns_mux_addon/`](hardware/tpns_mux_addon/) | **TPNS 3-Ch PhotoMOS Mux Add-On** (`30 × 25 mm`, 2-layer / stripboard) | Plugs onto **V6 Rev B** with zero PCB modifications (`J2` HV + `D6`, `D7`, `D14`, `GND`). Uses `2× AQW214 / TLP222G-2` dual `400 V` bidirectional PhotoMOS relays for alternating `MED`, `RAD`, `ULN` stimulation. |
 | [`hardware/charging_circuit_option/`](hardware/charging_circuit_option/) | **External TP4056 + MAX17048 Charging Option** | Optional wiring guide to charge via an external reduced-current TP4056 module while preserving 5 ms `PIN_USB_DET` HV lockout via a 2-diode OR-gate and live fuel-gauge telemetry via `MAX17048`. |
 

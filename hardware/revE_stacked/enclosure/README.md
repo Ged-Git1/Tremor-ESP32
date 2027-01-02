@@ -46,4 +46,7 @@ The outer shell is sealed on the wrist-facing bottom, `-X` side, and both `±Y` 
 3. Mount the Rev E stacked PCBs onto the `4×` M2 bosses (aligning `J2–J4` with the `3×` `+X` jack ports) and connect `J1`.
 4. Press `Top_Lid_TPU` down to snap the perimeter bead into the top-rim groove (button dome over `SW_PWR` at `+X, +Y`). Peel open to charge or flash via USB-C.
 
+## Related
+- **4-Electrode TPU Wrist Bracelets (`S`/`M`/`L`):** [`../../electrode_bracelets/README.md`](../../electrode_bracelets/README.md) — matching `COM`/`RAD`/`MED`/`ULN` snap-connector wristbands in through-hole + separate rigid pin (recommended), through-hole single-piece, and pocket-style variants.
+
 > **Safety Reminder:** Never connect electrodes while USB-C is plugged in. Always verify battery polarity (`J1 Pin 1 = BAT_RAW (+)`, `Pin 2 = GND (-)`) before plugging in the LiPo pack.
